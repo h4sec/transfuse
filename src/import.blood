@@ -33,7 +33,7 @@ priv fn add_collection(root: std.json.Value, known: Map<str, str>, mut out: Impo
 }
 
 /// Writes what was imported. Returns how many requests were saved, and what the user should know.
-pub fn keep_import(folder: str, got: Imported, mut saved: Vec<Saved>) -> (u64, Vec<str>) needs { std.sys.Fs } {
+fn keep_import(folder: str, got: Imported, mut saved: Vec<Saved>) -> (u64, Vec<str>) needs { std.sys.Fs } {
     let (count, _, notes) = keep_import_with_count(folder, got, mut saved)
     (count, notes)
 }
