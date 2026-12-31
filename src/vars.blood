@@ -76,6 +76,7 @@ priv fn add_file(path: str, mut to: Map<str, str>) needs { std.sys.Fs } {
 priv fn values_for(folder: str, name: str, env: str) -> Map<str, str> needs { std.sys.Fs } {
     let out = Map.new<str, str>()
     add_file(std.path.join(folder, "$SHARED.env"), mut out)
+    add_file(std.path.join(folder, SECRETS), mut out)
     let dirs = folders_of(name)
     for i in 0..std.num.max(dirs.len(), 1) {
         if i < dirs.len() { add_file(std.path.join(folder, "${dirs[i]}/$SHARED.env"), mut out) }

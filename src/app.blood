@@ -2354,7 +2354,7 @@ pub fn App.import_file(mut s: App, path: str) needs { transfuse.Keys, std.sys.Fs
 priv fn App.take(mut s: App, got: transfuse.Imported, first: u64) needs { std.sys.Fs } {
     s.imported = true
     let open = if s.open is .Some(i) { s.saved[i].name.clone() } else { "" }
-    let (count, notes) = transfuse.keep_import(s.folder, got, mut s.saved)
+    let (count, moved, notes) = transfuse.keep_import_with_count(s.folder, got, mut s.saved)
     if count < got.list.len() { s.trouble = "Could not save to ${s.folder}" }
     transfuse.order(mut s.saved)
     for i in 0..s.saved.len() { if s.saved[i].name == open { s.open = .Some(i) } }
@@ -2362,6 +2362,7 @@ priv fn App.take(mut s: App, got: transfuse.Imported, first: u64) needs { std.sy
     let report = ""
     if folders == 1 { s.unfold("${got.roots[first]}/x") }
     if folders > 0 { report = "Imported $count ${if count == 1 { "request" } else { "requests" }} into ${if folders == 1 { "the ${got.roots[first]} folder" } else { "$folders folders" }}.\n" }
+    if moved > 0 { report.push("Moved $moved ${if moved == 1 { "secret" } else { "secrets" }} to ${transfuse.SECRETS}.\n") }
     let before = s.envs.clone()
     s.use_env(if s.env.is_empty() && before.is_empty() && !transfuse.envs_in(s.folder).is_empty() { transfuse.envs_in(s.folder)[0].clone() } else { s.env.clone() })
     let new: Vec<str> = []

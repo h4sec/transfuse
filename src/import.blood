@@ -34,10 +34,29 @@ priv fn add_collection(root: std.json.Value, known: Map<str, str>, mut out: Impo
 
 /// Writes what was imported. Returns how many requests were saved, and what the user should know.
 pub fn keep_import(folder: str, got: Imported, mut saved: Vec<Saved>) -> (u64, Vec<str>) needs { std.sys.Fs } {
+    let (count, _, notes) = keep_import_with_count(folder, got, mut saved)
+    (count, notes)
+}
+
+/// Writes what was imported, moving typed secrets into `.secrets.env` and updating `.gitignore`.
+/// Returns `(requests_saved, secrets_moved, notes)`.
+pub fn keep_import_with_count(folder: str, raw: Imported, mut saved: Vec<Saved>) -> (u64, u64, Vec<str>) needs { std.sys.Fs } {
+    let (got, bag) = scrub_import(folder, raw)
     let notes = got.notes.clone()
+    let moved = bag.moved
+    if moved > 0 {
+        if !keep_private(std.path.join(folder, SECRETS), pairs_text(bag.entries)) {
+            notes.push("Couldn't save $SECRETS, so imported secrets stayed in the request files")
+            got = raw.clone()
+            moved = 0
+        }
+    }
+    if !got.list.is_empty() || !got.vars.is_empty() || !got.globals.is_empty() || moved > 0 {
+        if !ensure_gitignore(folder) { notes.push("Couldn't update .gitignore for private files") }
+    }
     let count: u64 = 0
     for item in got.list {
-        if (try save_new(folder, item.name, item.request)) is .Err(_) { return (count, notes) }
+        if (try save_new(folder, item.name, item.request)) is .Err(_) { return (count, moved, notes) }
         saved.push(item.clone())
         count += 1
     }
@@ -52,7 +71,7 @@ pub fn keep_import(folder: str, got: Imported, mut saved: Vec<Saved>) -> (u64, V
         let name = free_env(envs, e.name, "")
         if (try replace_file(std.path.join(folder, "$name.env"), text)) is .Err(_) { notes.push("$name: this environment couldn't be saved") } else { envs.push(name) }
     }
-    if got.globals.is_empty() { return (count, notes) }
+    if got.globals.is_empty() { return (count, moved, notes) }
     // Values for every request go after the ones that are there.
     let path = std.path.join(folder, "$SHARED.env")
     let have = read_text(path) ?? ""
@@ -62,10 +81,10 @@ pub fn keep_import(folder: str, got: Imported, mut saved: Vec<Saved>) -> (u64, V
         for p in pairs_in(have) { if p.name == g.name { kept = true; if p.value != g.value && !g.off { notes.push("{{${g.name}}} already had another value for all requests, which was kept") } } }
         if !kept { new.push(g.clone()) }
     }
-    if new.is_empty() { return (count, notes) }
+    if new.is_empty() { return (count, moved, notes) }
     if !have.is_empty() && !have.ends_with("\n") { have.push("\n") }
     if (try replace_file(path, "$have${pairs_text(new)}")) is .Err(_) { notes.push("The global variables couldn't be saved") }
-    (count, notes)
+    (count, moved, notes)
 }
 
 /// A new folder for a collection.

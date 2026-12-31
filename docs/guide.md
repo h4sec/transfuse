@@ -166,7 +166,7 @@ The app shows the requests in that folder from then on. AI tools and `transfuse 
 
 - **Your requests don't move.** They stay in the old folder. To take them along, copy the files yourself.
 - **Your settings go along**, unless the folder has settings of its own.
-- **Don't share everything.** The history, cookies, tokens, proxy and certificates are in this folder too, in files that start with a dot. With git, add these lines to `.gitignore`: `/.history`, `/.cookies*`, `/.tokens`, `/.proxy`, `/.certificates`, `/.certs`, `/.headers`, `/.deleted`, `.sign-in`.
+- **Don't share everything.** The history, cookies, tokens, proxy and certificates are in this folder too, in files that start with a dot. With git, add these lines to `.gitignore`: `/.secrets.env`, `/.history`, `/.cookies*`, `/.tokens`, `/.proxy`, `/.certificates`, `/.certs`, `/.headers`, `/.deleted`, `.sign-in` (imports add these lines automatically and keep anything already in `.gitignore`).
 - **Going back:** click Use ~/Transfuse.
 
 The folder has to be one for requests, so the app refuses your whole home folder.
@@ -733,6 +733,8 @@ To bring all your collections at once:
 Each collection becomes a folder, and its own folders stay as they are. Its variables are kept with the folder, and global variables apply to all requests. Environments come across from a backup, or from an environment you export by itself. Bearer, Basic, API key, Digest, NTLM, AWS and OAuth 2.0 sign-ins come across. Tokens don't always, so OAuth 2.0 may ask you to sign in again. Headers that were switched off are kept as lines that start with `#`, which aren't sent.
 
 Forms with files come across without the files. Choose each one again under Body, so that a collection from someone else can't send your files.
+
+Typed secrets are moved into `.secrets.env` in the requests folder (readable only by you and skipped by backups) with `{{name}}` left in their place, so the requests send the same values without committing secrets in `.http` or `variables.env` files. Recognized: sign-ins (Bearer, Basic, Digest, NTLM, AWS, OAuth 2.0), headers, cookies and URL query parameters whose names look like secrets (for example `auth`, `token`, `key`, `secret`, `cookie`, `pass`, `pwd`, `jwt`, `bearer`, `session`, `signature` or `credential`), passwords in URLs, shared/global variables with those names, and form, multipart and JSON fields ending in `password`, `passwd`, `secret`, `token`, `apikey`, `privatekey` or `pwd`. Not recognized: secrets stored under ordinary names, raw text or XML bodies, mock examples, and imported environment files (environments already live in their own `.env` files).
 
 The first example of each request comes across, for a [mock server](#mock-server).
 

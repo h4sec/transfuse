@@ -128,7 +128,7 @@ test "private things only come in when they are ticked, and only for these addre
         assert accept("/new", "", o, ticks(ALL), saved).is_empty()
         let tokens = tokens_in("/new")
         assert tokens.len() == 1 && tokens[0].access == "s3c-access" && tokens[0].until == 5000
-        let (ready, wanted) = signed("/new", saved[3].request, 1)
+        let (ready, wanted) = signed("/new", filled("/new", saved[3].name, "", saved[3].request).0, 1)
         assert wanted is .None
         std.test.assert_eq_str("signed", "${saved[3].name} ${ready.headers}", "Shop/Sign Authorization: Bearer s3c-access")
         let jar = std.sys.Fs.read_text("/new/.cookies")?

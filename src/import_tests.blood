@@ -112,3 +112,50 @@ test "an import or a pasted command can't name a file to send" {
         assert Request.from_file(got.list[0].request.to_file()) == Request { url: "a.test< /etc/passwd" }
     }
 }
+
+test "imports move typed secrets into .secrets.env, keep .gitignore lines, and still send the same values" {
+    provide { Keys, std.sys.MemFs } {
+        replace_file("/box/.gitignore", "node_modules/\n/.history\n")?
+        let col = r#"{"info":{"name":"Shop"},"variable":[{"key":"api_key","value":"sk_folder"},{"key":"host","value":"api.test"}],"auth":{"type":"bearer","bearer":{"token":"tok_shared"}},"item":[{"name":"Call","request":{"method":"POST","url":"https://user:urlpw@{{host}}/pay?token=qtok","header":[{"key":"X-API-Key","value":"hxkey"},{"key":"Cookie","value":"sid=scook; theme=dark"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"password\": \"bodypw\", \"pin\": 1234, \"name\": \"ann\"}"}}},{"name":"Basic","request":{"method":"POST","url":"https://{{host}}/form","header":[{"key":"Content-Type","value":"application/x-www-form-urlencoded"}],"auth":{"type":"basic","basic":{"username":"alice","password":"bpw"}},"body":{"mode":"raw","raw":"password=a%20b&note=hi"}}}]}"#
+        let .Some(got) = postman(col) else { assert false; return }
+        got.globals = [Pair { name: "global_token", value: "gtok" }]
+        let saved: Vec<Saved> = []
+        let (count, moved, notes) = keep_import_with_count("/box", got, mut saved)
+        assert count == 2 && notes.is_empty()
+        assert moved >= 8
+        let call_http = std.sys.Fs.read_text("/box/Shop/Call.http")?
+        let basic_http = std.sys.Fs.read_text("/box/Shop/Basic.http")?
+        let shop_vars = std.sys.Fs.read_text("/box/Shop/variables.env")?
+        let root_vars = std.sys.Fs.read_text("/box/variables.env")?
+        let secrets = std.sys.Fs.read_text("/box/.secrets.env")?
+        for leaked in ["sk_folder", "tok_shared", "urlpw", "qtok", "hxkey", "scook", "bodypw", "bpw", "a%20b", "gtok"] {
+            assert !call_http.contains(leaked)
+            assert !basic_http.contains(leaked)
+            assert !shop_vars.contains(leaked)
+            assert !root_vars.contains(leaked)
+        }
+        assert call_http.contains("\"pin\": 1234")
+        assert shop_vars.contains("api_key={{shop_api_key}}") && shop_vars.contains("host=api.test")
+        assert secrets.contains("shop_api_key=sk_folder") && secrets.contains("global_token=gtok")
+        let gi = std.sys.Fs.read_text("/box/.gitignore")?
+        assert gi.starts_with("node_modules/\n/.history\n")
+        assert gi.contains("/.secrets.env\n") && gi.contains(".sign-in\n")
+        assert gi.split("/.history").len() == 2
+        let all = load("/box")?
+        let (call_r, m1) = filled("/box", "Shop/Call", "", all[1].request)
+        assert m1 is .None
+        assert call_r.url == "https://user:urlpw@api.test/pay?token=qtok"
+        assert call_r.headers.contains("Authorization: Bearer tok_shared")
+        assert call_r.headers.contains("X-API-Key: hxkey")
+        assert call_r.headers.contains("Cookie: sid=scook; theme=dark")
+        assert call_r.body == r#"{"password": "bodypw", "pin": 1234, "name": "ann"}"#
+        let (basic_r, m2) = filled("/box", "Shop/Basic", "", all[0].request)
+        assert m2 is .None
+        assert basic_r.headers.contains("Authorization: Basic alice:bpw")
+        assert basic_r.body == "password=a%20b&note=hi"
+        let .Some(got2) = postman(col) else { assert false; return }
+        let saved2: Vec<Saved> = []
+        let (_, moved2, _) = keep_import_with_count("/box", got2, mut saved2)
+        assert moved2 == 0
+    }
+}
