@@ -264,7 +264,7 @@ Each part has a smallest size. The app remembers the sizes in `~/Transfuse/.layo
 2. Click Run. Every request in the folder and its subfolders is sent, one after another, with the environment in use.
 3. Look at the list. A request failed if it got no reply, a status of 400 or higher, or a failed [check](#check-a-reply). Click one to open it.
 
-Requests are sent in the order of their names, folder by folder. To change the order, put numbers in front, such as `1 Sign in` and `2 List`, or drag them as in the [Runner](#choose-what-runs-and-in-what-order). A run really sends everything, so a `DELETE` in the folder deletes. To use a token from the first reply in the others, see [Use a value from a reply](#use-a-value-from-a-reply).
+Requests are sent in the order of their names, folder by folder. This is also the order of the list: `2` comes before `10`, and capitals don't matter. To change the order, put numbers in front, such as `1 Sign in` and `2 List`, or drag them as in the [Runner](#choose-what-runs-and-in-what-order). A run really sends everything, so a `DELETE` in the folder deletes. To use a token from the first reply in the others, see [Use a value from a reply](#use-a-value-from-a-reply).
 
 To also check what is in the replies, add [checks](#check-a-reply), or let an [AI tool](#use-it-from-ai-tools) run the folder and judge them.
 

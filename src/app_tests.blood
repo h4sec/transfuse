@@ -218,7 +218,7 @@ test "folders have values of their own" {
         tell(mut s, .NewIn("Shop/Users"))
         tell(mut s, .Url("b.test"))
         tell(mut s, .Send)
-        assert s.saved[1].name == "Shop/Users/b.test" && s.name == "Shop/Users/b.test"
+        assert s.saved[0].name == "Shop/Users/b.test" && s.name == "Shop/Users/b.test"
         tell(mut s, .Name("Shop/"))
         tell(mut s, .Autosave)
         assert s.name == "Shop/b.test" && std.sys.Fs.exists("/box/Shop/b.test.http")?
@@ -232,14 +232,14 @@ test "the list shows folders, and a search opens them" {
     let all = lines(s)
     let names: Vec<str> = []
     for l in all { names.push("${l.deep}${l.name}") }
-    assert names == ["0Shop", "0Shop 2", "0Shop", "0z"]
+    assert names == ["0Shop", "0Shop", "0Shop 2", "0z"]
     s.unfolded = ["Shop", "Shop/Users"]
     assert lines(s).len() == 7
     s.unfolded = ["Shop/Users"]
     assert lines(s).len() == 4
     s.find = " a.TEST/shop/users/l "
     let all = lines(s)
-    assert all.len() == 3 && all[2].name == "List" && all[2].at == .Some(3) && all[2].deep == 2
+    assert all.len() == 3 && all[2].name == "List" && all[2].at == .Some(2) && all[2].deep == 2
     s.find = "nothing"
     assert lines(s).is_empty()
 }
