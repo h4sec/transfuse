@@ -1,18 +1,11 @@
 // Sends requests with libcurl, which keeps a connection open for the next request to the same server.
 // It takes the same settings as the program `curl`, and gives back what that would write.
-// Without libcurl, and on Windows, src/net.blood starts the program instead.
-#include <stddef.h>
-
-#ifdef _WIN32
-long long transfuse_keys_send(const unsigned char *text, size_t n) { return 0; }
-long long transfuse_keys_came(long long id, int notes, unsigned char *out, size_t n) { return -1; }
-void transfuse_keys_wait(long long id, int ms) {}
-_Bool transfuse_keys_stop(long long id) { return 0; }
-#else
+// Without libcurl, src/net.blood starts the program instead. For Windows, see src/line_win.c.
 #include <curl/curl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -393,4 +386,3 @@ bool transfuse_keys_stop(long long id) {
     if (j) C(curl_multi_wakeup)(multi);
     return well;
 }
-#endif

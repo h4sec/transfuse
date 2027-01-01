@@ -208,8 +208,7 @@ test "a real stream shows its events as they come" {
 
 test "requests to the same server share a connection" {
     provide { Keys, std.sys.SystemEnv, std.sys.SystemProcess } {
-        // On Windows, each request still starts curl.
-        if WINDOWS || std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
+        if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
         let first = send(Request { url: "$AT/line" })?
         assert first.status == 200 && !first.body.is_empty()
         assert send(Request { method: "POST", url: "$AT/line", body: "x" })?.body == first.body

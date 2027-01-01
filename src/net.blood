@@ -36,7 +36,7 @@ const LINUX: bool = std.os.target() == .Linux
 const MAC: bool = std.os.target() == .MacOs
 priv const MAX_REPLY: u64 = 268_435_456
 
-/// A request that is on its way. The system's libcurl sends it, or its `curl` program if `id` is 0.
+/// A request that is on its way. The system's libcurl or WinHTTP sends it, or its `curl` program if `id` is 0.
 pub linear struct Wire {
     id: i64
     child: Option<std.sys.IoChild>
