@@ -6,6 +6,7 @@ Transfuse 0.30.0 runs scripts before and after a request, and notices a typed pa
 
 ### Added
 
+- **0.37.0:** Save changes to requests by hand. Open Settings and turn off Save requests automatically. You can then change and send a saved request as often as you like, and it only changes when you click Save. Revert goes back to the saved one. Changes that aren't saved stay when you open another request or close the app, and a dot in the list shows where they are. Before, each change was saved by itself after a second. Thanks to ddatsh for the idea.
 - **0.36.0:** Click a field in a JSON reply to copy its path or its value. For most fields, you can also filter the reply by it, or save it as a variable for the next requests. This works for replies up to 1 MB. Before, you had to work out the path yourself and type it. Thanks to Velosand.
 - **0.36.0:** See where a value comes from. Under Variables, click Sources, and the app lists the variables that the request uses, the file each one comes from and the files it overrides. Passwords and tokens show as dots. Before, you had to open each file to find out why a request used the wrong value. Thanks to Velosand.
 - **0.36.0:** Jump between the changes when you compare two replies. Previous and Next go from one change to the other, and Changes only hides the lines that are the same. Before, you had to scroll through the whole reply. Thanks to Velosand.

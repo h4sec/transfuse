@@ -1,0 +1,155 @@
+namespace transfuse.app
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { _ => false } }
+
+/// Two requests, and changes to them wait for Save.
+priv fn by_hand() -> App needs { std.sys.Fs } fails { std.sys.IoError } {
+    transfuse.save("/box", "Shop/List", transfuse.Request { url: "a.test?page=1" })?
+    transfuse.save("/box", "Top", transfuse.Request { url: "b.test" })?
+    let s = App.start("/box")
+    tell(mut s, .ByHand(true))
+    tell(mut s, .Open(0))
+    s
+}
+
+test "a change waits for Save, and is still there after another request and a new start" {
+    provide { std.sys.MemFs } {
+        let s = by_hand()?
+        let path = "/box/Shop/List.http"
+        let was = transfuse.read_text(path) ?? ""
+        tell(mut s, .Url("a.test?page=7"))
+        tell(mut s, .Autosave)
+        assert s.unsaved() && (transfuse.read_text(path) ?? "") == was
+        tell(mut s, .Send)
+        assert s.asking is .Some(a) && a.request.url == "a.test?page=7" && (transfuse.read_text(path) ?? "") == was
+        tell(mut s, .Cancel)
+        // Without waiting for the next second.
+        tell(mut s, .Url("a.test?page=8"))
+        tell(mut s, .Open(1))
+        assert s.url == "b.test" && !s.unsaved() && s.drafts == ["Shop/List"]
+        tell(mut s, .Open(0))
+        assert s.url == "a.test?page=8" && s.unsaved() && !s.clash
+        tell(mut s, .Url("a.test?page=9"))
+        tell(mut s, .Quit)
+        let s = App.start("/box")
+        assert s.choices.by_hand && s.drafts == ["Shop/List"] && (transfuse.read_text(path) ?? "") == was
+        assert (transfuse.read_text("/box/.gitignore") ?? "").contains("/.drafts\n")
+        tell(mut s, .Open(0))
+        assert s.url == "a.test?page=9"
+        tell(mut s, .Save)
+        assert !s.unsaved() && s.drafts.is_empty() && transfuse.read_text(path) == .Some("GET a.test?page=9\n\n") && !there("/box/.drafts/new/Shop") && !there("/box/.drafts/old/Shop")
+    }
+}
+
+test "Revert asks once, and typing the old text again leaves nothing to save" {
+    provide { std.sys.MemFs } {
+        let s = by_hand()?
+        tell(mut s, .Url("x.test"))
+        tell(mut s, .Autosave)
+        tell(mut s, .Revert)
+        assert s.url == "x.test" && s.unsaved()
+        tell(mut s, .Revert)
+        assert s.url == "a.test?page=1" && !s.unsaved() && !s.dirty && !there("/box/.drafts/new/Shop")
+        tell(mut s, .Url("x.test"))
+        tell(mut s, .Autosave)
+        assert s.unsaved()
+        tell(mut s, .Url("a.test?page=1"))
+        tell(mut s, .Autosave)
+        assert !s.unsaved() && !there("/box/.drafts/new/Shop")
+    }
+}
+
+test "a new name is for the file at once, and the change moves along" {
+    provide { std.sys.MemFs } {
+        let s = by_hand()?
+        tell(mut s, .Url("x.test"))
+        tell(mut s, .Name("Shop/All"))
+        tell(mut s, .Autosave)
+        assert transfuse.read_text("/box/Shop/All.http") == .Some("GET a.test?page=1\n\n") && !there("/box/Shop/List.http")
+        assert s.url == "x.test" && s.unsaved() && s.drafts == ["Shop/All"]
+        tell(mut s, .About(.Some("Shop")))
+        tell(mut s, .AboutName("Store"))
+        tell(mut s, .AboutKeep)
+        assert s.name == "Store/All" && s.url == "x.test" && s.drafts == ["Store/All"]
+        tell(mut s, .Save)
+        assert transfuse.read_text("/box/Store/All.http") == .Some("GET x.test\n\n") && s.drafts.is_empty()
+    }
+}
+
+test "a file that another program changed isn't overwritten, also after a new start" {
+    provide { std.sys.MemFs } {
+        let s = by_hand()?
+        tell(mut s, .Url("mine.test"))
+        tell(mut s, .Quit)
+        transfuse.save("/box", "Shop/List", transfuse.Request { url: "theirs.test" })?
+        let s = App.start("/box")
+        tell(mut s, .Open(0))
+        assert s.clash && s.url == "mine.test"
+        tell(mut s, .Save)
+        assert s.clash && transfuse.read_text("/box/Shop/List.http") == .Some("GET theirs.test\n\n")
+        // It can be left like this, because nothing is lost.
+        tell(mut s, .Open(1))
+        assert s.name == "Top" && !s.clash
+        tell(mut s, .Open(0))
+        assert s.clash && s.url == "mine.test"
+        let other = s.clone()
+        tell(mut s, .KeepMine)
+        assert !s.clash && !s.unsaved() && transfuse.read_text("/box/Shop/List.http") == .Some("GET mine.test\n\n")
+        transfuse.save("/box", "Shop/List", transfuse.Request { url: "theirs.test" })?
+        tell(mut other, .TakeFile)
+        assert !other.clash && !other.unsaved() && other.url == "theirs.test"
+    }
+}
+
+test "another window saves or reverts the change" {
+    provide { std.sys.MemFs } {
+        let a = by_hand()?
+        let b = App.start("/box")
+        tell(mut b, .Open(0))
+        tell(mut a, .Url("x.test"))
+        tell(mut a, .Autosave)
+        b.look_again()
+        assert b.url == "x.test" && b.unsaved()
+        tell(mut b, .Revert)
+        tell(mut b, .Revert)
+        a.look_again()
+        assert a.url == "a.test?page=1" && !a.unsaved()
+        tell(mut a, .Url("y.test"))
+        tell(mut a, .Autosave)
+        b.look_again()
+        tell(mut b, .Save)
+        a.look_again()
+        assert a.url == "y.test" && !a.unsaved() && !a.clash
+    }
+}
+
+test "a deleted request takes its change along, and a copy has it" {
+    provide { std.sys.MemFs } {
+        let s = by_hand()?
+        tell(mut s, .Url("x.test"))
+        tell(mut s, .Duplicate)
+        assert s.name == "Shop/List copy" && s.url == "x.test" && !s.unsaved() && s.drafts == ["Shop/List"]
+        assert transfuse.read_text("/box/Shop/List.http") == .Some("GET a.test?page=1\n\n")
+        tell(mut s, .Open(0))
+        tell(mut s, .Delete)
+        tell(mut s, .Delete)
+        assert s.drafts.is_empty() && !there("/box/.drafts/new/Shop")
+        tell(mut s, .Undo)
+        assert s.url == "a.test?page=1" && !s.unsaved()
+    }
+}
+
+test "without the setting, what is left of a change is saved with the next one" {
+    provide { std.sys.MemFs } {
+        let s = by_hand()?
+        tell(mut s, .Url("x.test"))
+        tell(mut s, .Autosave)
+        tell(mut s, .ByHand(false))
+        tell(mut s, .Open(1))
+        tell(mut s, .Open(0))
+        assert s.url == "x.test" && s.unsaved() && transfuse.read_text("/box/Shop/List.http") == .Some("GET a.test?page=1\n\n")
+        tell(mut s, .Url("x.test/2"))
+        tell(mut s, .Autosave)
+        assert !s.unsaved() && transfuse.read_text("/box/Shop/List.http") == .Some("GET x.test/2\n\n")
+    }
+}

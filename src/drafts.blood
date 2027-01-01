@@ -1,0 +1,51 @@
+/// Changes to saved requests that the user hasn't saved yet. Each is a file in `.drafts/new`, with the name of its request.
+/// `.drafts/old` has what the request was before them, which shows whether another program changed it since.
+namespace transfuse
+
+priv const DRAFTS: str = ".drafts"
+priv const SIDES: [str; 2] = ["new", "old"]
+
+priv fn side(folder: str, i: u64) -> str { std.path.join(folder, "$DRAFTS/${SIDES[i]}") }
+
+/// The names of the requests that have changes.
+pub fn drafts_in(folder: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let list: Option<Vec<Saved>> = try load(side(folder, 0))
+    for x in list ?? [] { out.push(x.name.clone()) }
+    out
+}
+
+/// The changed request, and what it was before.
+pub fn draft_of(folder: str, name: str) -> Option<(Request, Option<Request>)> needs { std.sys.Fs } {
+    let text = read_text(path_of(side(folder, 0), name))?
+    let old = read_text(path_of(side(folder, 1), name))
+    .Some((Request.from_file(text), if old is .Some(t) { .Some(Request.from_file(t)) } else { .None }))
+}
+
+/// `old` is only needed for the first change. Says whether that worked.
+pub fn keep_draft(folder: str, name: str, r: Request, old: Option<Request>) -> bool needs { std.sys.Fs } {
+    // A draft can have a token in it that isn't for git.
+    let _ = keep_ignored(folder)
+    if old is .Some(old) && (try save(side(folder, 1), name, old)) is .Err(_) { return false }
+    !((try save(side(folder, 0), name, r)) is .Err(_))
+}
+
+/// Removes the changes of `path`, which is a folder or a file such as `Shop/List.http`.
+pub fn drop_draft(folder: str, path: str) needs { std.sys.Fs } {
+    for i in 0..SIDES.len() {
+        let _ = try std.sys.Fs.remove_tree(std.path.join(side(folder, i), path))
+        drop_empty(side(folder, i), split_name(path).0)
+    }
+}
+
+/// The request or the folder has a new name.
+pub fn move_draft(folder: str, path: str, to: str) needs { std.sys.Fs } {
+    for i in 0..SIDES.len() {
+        let (a, b) = (std.path.join(side(folder, i), path), std.path.join(side(folder, i), to))
+        if !(std.sys.Fs.exists(a) catch { _ => false }) { continue }
+        if !same_name(path, to) { let _ = try std.sys.Fs.remove_tree(b) }
+        let _ = try std.sys.Fs.make_dir_all(split_name(b).0)
+        let _ = try std.sys.Fs.rename(a, b)
+        drop_empty(side(folder, i), split_name(path).0)
+    }
+}

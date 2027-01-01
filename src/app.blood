@@ -183,6 +183,10 @@ pub enum Msg {
     Numbers(bool)
     Indent(u64)
     LayOut(bool)
+    /// Whether changes to saved requests wait for Save.
+    ByHand(bool)
+    /// Goes back to the saved request.
+    Revert
     /// A colour of the user's own, as it is typed.
     Own(str)
     Compact(bool)
@@ -361,6 +365,9 @@ pub struct App {
     clash: bool = false
     clash_vars: bool = false
     sure_env: bool = false
+    /// The requests with changes that aren't saved, and whether Revert was clicked once.
+    drafts: Vec<str> = []
+    sure_revert: bool = false
     name: str = ""
     method: u64 = 0
     url: str = ""
@@ -579,6 +586,7 @@ pub fn App.start(folder: str) -> App needs { std.sys.Fs } {
         .Err(_) => s.trouble = "Could not read $folder"
     }
     s.bookmarks = transfuse.bookmarks_in(folder)
+    s.drafts = transfuse.drafts_in(folder)
     s.envs = transfuse.envs_in(folder)
     s.env = transfuse.chosen_env(folder)
     s.show_vars()
@@ -753,6 +761,7 @@ priv fn App.fill(mut s: App, r: transfuse.Request) {
     s.after = transfuse.Code.of(r.after, "js", true)
     s.dirty = false
     s.clash = false
+    s.sure_revert = false
 }
 
 priv fn App.show(mut s: App, r: transfuse.Request) {
@@ -780,6 +789,7 @@ priv fn App.noted(mut s: App, mut cmds: ui.Cmds<Msg>) {
     s.sources = .None
     s.dirty = true
     s.tucked = false
+    s.sure_revert = false
     s.save_soon(mut cmds)
 }
 
@@ -789,16 +799,57 @@ priv fn App.save_soon(mut s: App, mut cmds: ui.Cmds<Msg>) {
 }
 
 /// Writes the open request and the variables. A new request gets its file here, once it has an address.
-/// Says whether everything is safe.
-priv fn App.store(mut s: App) -> bool needs { std.sys.Fs } {
+/// Says whether everything is safe. If the user saves by hand, changes to a saved request are only kept beside it.
+priv fn App.store(mut s: App) -> bool needs { std.sys.Fs } { s.write(s.choices.by_hand && s.open is .Some(_)) }
+
+/// Whether the open request has changes that aren't saved.
+pub fn App.unsaved(s: App) -> bool { s.open is .Some(_) && s.drafts.contains(s.open_name()) }
+
+priv fn App.forget_draft(mut s: App, name: str) needs { std.sys.Fs } {
+    if !s.drafts.contains(name) { return }
+    transfuse.drop_draft(s.folder, "$name.http")
+    s.drafts = transfuse.drafts_in(s.folder)
+}
+
+/// What `saved[k]` looks like with its changes, and whether another program changed its file since.
+priv fn App.with_draft(mut s: App, k: u64) -> (transfuse.Request, bool) needs { std.sys.Fs } {
+    let name = s.saved[k].name.clone()
+    if !s.drafts.contains(name) { return (s.saved[k].request.clone(), false) }
+    let .Some((mine, was)) = transfuse.draft_of(s.folder, name) else { return (s.saved[k].request.clone(), false) }
+    // `write` compares the file with this.
+    if was is .Some(was) { s.saved[k].request = was.clone() }
+    let clash = transfuse.changed_to(s.folder, name, s.saved[k].request) is .Some(now) && !now.same(mine)
+    (mine, clash)
+}
+
+priv fn App.write(mut s: App, aside: bool) -> bool needs { std.sys.Fs } {
     if !s.store_vars() { return false }
     if !s.dirty || s.url.trim().is_empty() { return true }
     let r = s.request()
     let old = s.open_name()
+    let typed = r.clone()
+    let kept = false
+    if aside && s.open is .Some(i) {
+        if r.same(s.saved[i].request) { s.forget_draft(old) } else {
+            let first: Option<transfuse.Request> = if s.drafts.contains(old) { .None } else { .Some(s.saved[i].request.clone()) }
+            if !transfuse.keep_draft(s.folder, old, r, first) { s.trouble = "Could not save to ${s.folder}"; return false }
+            if first is .Some(_) { s.drafts.push(old.clone()) }
+            kept = true
+            // Only a new name is for the file itself.
+            r = s.saved[i].request.clone()
+        }
+        if s.name == old {
+            if kept { s.trust_own(old, old, typed) }
+            s.dirty = false
+            s.trouble = ""
+            s.show_vars()
+            return true
+        }
+    }
     s.clash = false
     if s.open is .Some(i) && transfuse.changed_to(s.folder, old, s.saved[i].request) is .Some(now) && !now.same(r) {
         // The user decides, unless only the name was changed here.
-        if !r.same(s.saved[i].request) { s.clash = true; return false }
+        if kept || !r.same(s.saved[i].request) { s.clash = true; return false }
         s.newer_file(i, now)
         r = now
     }
@@ -810,7 +861,7 @@ priv fn App.store(mut s: App) -> bool needs { std.sys.Fs } {
     if leaf.is_empty() { leaf = "Request" }
     let want = transfuse.join_name(dir, leaf)
     let name = s.free(want, s.open)
-    s.trust_own(old, name, r)
+    s.trust_own(old, name, typed)
     if (try transfuse.save(s.folder, name, r)) is .Err(_) {
         s.trouble = "Could not save to ${s.folder}"
         return false
@@ -819,6 +870,10 @@ priv fn App.store(mut s: App) -> bool needs { std.sys.Fs } {
     if !old.is_empty() && !transfuse.same_name(old, name) {
         let _ = try std.sys.Fs.remove(transfuse.path_of(s.folder, old))
         transfuse.drop_empty(s.folder, transfuse.split_name(old).0)
+    }
+    if !kept { s.forget_draft(old) } else if old != name {
+        transfuse.move_draft(s.folder, "$old.http", "$name.http")
+        s.drafts = transfuse.drafts_in(s.folder)
     }
     if old != name { s.unfold(name) }
     s.trouble = ""
@@ -856,6 +911,8 @@ pub fn App.look_again(mut s: App) needs { std.sys.Fs } {
     let list: Option<Vec<transfuse.Saved>> = try transfuse.load(s.folder)
     let .Some(list) = move list else { return }
     s.bookmarks = transfuse.bookmarks_in(s.folder)
+    let held = s.unsaved()
+    s.drafts = transfuse.drafts_in(s.folder)
     let was: Option<transfuse.Saved> = if s.open is .Some(i) { .Some(s.saved[i].clone()) } else { .None }
     s.saved = move list
     // Without its file, what is open stays on show like a new request.
@@ -863,6 +920,13 @@ pub fn App.look_again(mut s: App) needs { std.sys.Fs } {
     if was is .Some(was) { for k in 0..s.saved.len() {
         if s.saved[k].name != was.name { continue }
         s.open = .Some(k)
+        // Another window can have changed, saved or reverted it too.
+        if !s.dirty && (held || s.drafts.contains(was.name)) {
+            let (r, clash) = s.with_draft(k)
+            if !r.same(s.request()) { s.fill(r); s.revision += 1 }
+            s.clash = clash
+            break
+        }
         let now = s.saved[k].request.clone()
         if now.same(was.request) { break }
         if !s.dirty || s.request().same(was.request) && s.name == was.name { s.newer_file(k, now); break }
@@ -892,8 +956,9 @@ priv fn App.settle_clash(mut s: App, mine: bool) needs { std.sys.Fs } {
     s.trouble = ""
     if s.clash && s.open is .Some(i) {
         let now = transfuse.changed_to(s.folder, s.saved[i].name, s.saved[i].request) ?? s.saved[i].request.clone()
-        if mine { s.saved[i].request = now; let _ = s.store(); return }
+        if mine { s.saved[i].request = now; s.dirty = true; let _ = s.write(false); return }
         s.name = s.saved[i].name.clone()
+        s.forget_draft(s.name.clone())
         s.newer_file(i, now)
         s.show_vars()
     } else if s.clash_vars {
@@ -1387,6 +1452,7 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
         .Wrap(on) => { s.choices.wrap = on; s.keep_choices() }
         .Numbers(on) => { s.choices.numbers = on; s.keep_choices() }
         .Indent(n) => { s.choices.indent = n; s.keep_choices(); s.show_again() }
+        .ByHand(on) => { s.choices.by_hand = on; s.keep_choices() }
         .LayOut(on) => { s.choices.laid = on; s.look = .None; s.keep_choices(); s.show_again() }
         .Look(look) => { s.look = .Some(look); s.show_again() }
         .Change(i) => {
@@ -1455,12 +1521,13 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
             let p = s.past[i].clone()
             if !s.leave() { return }
             for k in 0..s.saved.len() {
+                if s.saved[k].name != p.name { continue }
                 // The history doesn't have the example.
-                let bare = s.saved[k].request.clone()
+                let bare = s.with_draft(k).0
                 bare.example = .None
                 bare.before = ""
                 bare.after = ""
-                if s.saved[k].name == p.name && bare.to_file() == p.request().to_file() { s.open_saved(k); return }
+                if bare.to_file() == p.request().to_file() { s.open_saved(k); return }
             }
             // The saved one is different now or gone, so this is a new one. Its name says which folder's values it uses.
             s.show(p.request())
@@ -1501,6 +1568,7 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
                     return
                 }
                 transfuse.drop_empty(s.folder, transfuse.split_name(name).0)
+                s.forget_draft(name)
                 s.shelf = without(s.shelf, name)
                 s.gone = .Some((name, false))
                 let _ = try s.saved.remove(i)
@@ -1897,7 +1965,14 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
         .ChangeJump(back) => s.jump_change(back)
         .ChangeContext => s.change_context()
         .ClearPin => s.clear_pin()
-        .Save => { s.dirty = true; let _ = s.store() }
+        .Save => { s.dirty = true; let _ = s.write(false) }
+        .Revert => if s.open is .Some(i) {
+            if !s.sure_revert { s.sure_revert = true; return }
+            s.name = s.open_name()
+            s.forget_draft(s.name.clone())
+            s.newer_file(i, transfuse.changed_to(s.folder, s.name, s.saved[i].request) ?? s.saved[i].request.clone())
+            s.show_vars()
+        }
         .Autosave => {
             s.saving = false
             let _ = if s.open is .Some(_) { s.store() } else { s.store_vars() }
@@ -1971,10 +2046,11 @@ pub fn App.take_curl(mut s: App, clip: str) needs { std.sys.Fs } {
 }
 
 priv fn App.open_saved(mut s: App, k: u64) needs { std.sys.Fs } {
-    let r = s.saved[k].request.clone()
+    let (r, clash) = s.with_draft(k)
     s.name = s.saved[k].name.clone()
     s.open = .Some(k)
     s.show(r)
+    s.clash = clash
     s.unshelve()
     s.show_vars()
 }
@@ -1998,6 +2074,7 @@ priv fn App.note(mut s: App, note: str, on: bool, mut cmds: ui.Cmds<Msg>) {
 /// Reads the list again after something in the folder has moved, and opens `name`, or nothing if it isn't there.
 fn App.read_again(mut s: App, name: str) needs { std.sys.Fs } {
     match try transfuse.load(s.folder) { .Ok(list) => s.saved = move list, .Err(_) => { s.trouble = "Could not read ${s.folder}"; return } }
+    s.drafts = transfuse.drafts_in(s.folder)
     s.open = .None
     s.shelf = []
     for k in 0..s.saved.len() { if s.saved[k].name == name { s.unfold(name.clone()); s.open_saved(k); return } }
@@ -2010,7 +2087,7 @@ priv fn App.duplicate(mut s: App, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } {
     if !s.leave() { return }
     let .Some(i) = s.open else { return }
     let name = s.free("${s.saved[i].name} copy", .None)
-    let r = s.saved[i].request.clone()
+    let r = if s.unsaved() { s.request() } else { s.saved[i].request.clone() }
     if (try transfuse.save(s.folder, name, r)) is .Err(_) { s.trouble = "Could not save to ${s.folder}"; return }
     s.saved.push(transfuse.Saved { name: name.clone(), request: move r })
     transfuse.order(mut s.saved)
@@ -2053,6 +2130,7 @@ priv fn App.rename_folder(mut s: App) needs { std.sys.Fs } {
     }
     if !why.is_empty() { s.about = .Some(About { trouble: why, ..x }); return }
     transfuse.drop_empty(s.folder, transfuse.split_name(x.dir).0)
+    transfuse.move_draft(s.folder, x.dir, to)
     let open = s.open_name()
     if open.starts_with("${x.dir}/") { open = "$to${open[x.dir.len()..open.len()]}" }
     s.unfolded = moved(moved(s.unfolded, x.dir, to), "/${x.dir}", "/$to")
@@ -2075,6 +2153,7 @@ priv fn App.delete_folder(mut s: App, dir: str) needs { std.sys.Fs } {
     if why.is_empty() && (try transfuse.throw_out(s.folder, dir)) is .Err(_) { why = "The folder couldn't be deleted." }
     if !why.is_empty() { if s.about is .Some(x) { s.about = .Some(About { trouble: why, sure: false, ..x.clone() }) }; return }
     transfuse.drop_empty(s.folder, transfuse.split_name(dir).0)
+    transfuse.drop_draft(s.folder, dir)
     s.gone = .Some((dir.clone(), true))
     s.about = .None
     s.run = Run {}

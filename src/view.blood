@@ -342,7 +342,8 @@ priv fn private_say(s: App, ask: Which) -> str {
     if s.clash_vars { return "Variables changed in another program" }
     if s.tucked { return "Moved to the private values, under Variables." }
     if if ask is .Vars { s.typed_vars } else { s.typed } { return "Typed password or token" }
-    if ask is .Vars && !s.blank.is_empty() { "No value: ${std.text.join(s.blank, ", ")}" } else { "" }
+    if ask is .Vars && !s.blank.is_empty() { return "No value: ${std.text.join(s.blank, ", ")}" }
+    if s.unsaved() { "Changes not saved" } else { "" }
 }
 
 priv fn private_bar(s: App, mut v: ui.View<Msg>, ask: Which, say: str) {
@@ -357,7 +358,11 @@ priv fn private_bar(s: App, mut v: ui.View<Msg>, ask: Which, say: str) {
         } else if typed {
             ui.kit.button(mut v, "keep", "Keep it private", ui.kit.ButtonStyle { size: .Sm }, p.kit, .KeepPrivate)
             ui.kit.button(mut v, "skip", "Ignore", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, p.kit, .LetTyped)
-        } else if !s.tucked { ui.kit.button(mut v, "fill", "Fill it in privately", ui.kit.ButtonStyle { size: .Sm }, p.kit, .FillPrivate) }
+        } else if ask is .Vars && !s.blank.is_empty() && !s.tucked { ui.kit.button(mut v, "fill", "Fill it in privately", ui.kit.ButtonStyle { size: .Sm }, p.kit, .FillPrivate) }
+        else if !s.tucked {
+            ui.kit.button(mut v, "save", "Save", ui.kit.ButtonStyle { size: .Sm }, p.kit, .Save)
+            ui.kit.button(mut v, "revert", if s.sure_revert { "Sure?" } else { "Revert" }, ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, p.kit, .Revert)
+        }
     }
 }
 
@@ -584,13 +589,13 @@ priv fn pop_head(p: Paint, mut v: ui.View<Msg>, title: str, body: |mut ui.View<M
 
 const GROUPS: [str; 6] = ["Look", "Text", "Shortcuts", "Requests", "Network", "App"]
 /// Each setting, its place in `GROUPS`, and the words that a search finds it by.
-const SETTINGS: [(str, u64, str); 25] = [
+const SETTINGS: [(str, u64, str); 26] = [
     ("theme", 0, "appearance system light dark theme mode"), ("colour", 0, "colour color accent button caret red orange green blue purple grey")
     ("zoom", 0, "zoom larger smaller size scale"), ("compact", 0, "compact layout dense rows")
     ("text", 1, "text font size larger smaller"), ("font", 1, "font typeface monospace fixed-width"), ("wrap", 1, "wrap long lines"), ("numbers", 1, "line numbers")
     ("indent", 1, "indentation indent tab spaces json"), ("laid", 1, "lay out json xml html format pretty raw")
     ("keys", 2, "shortcuts keys keyboard hotkeys send new request save settings zoom change")
-    ("folder", 3, "saved requests folder path location files directory change"), ("fresh", 3, "headers for new requests default"), ("limit", 3, "time limit timeout seconds")
+    ("folder", 3, "saved requests folder path location files directory change"), ("fresh", 3, "headers for new requests default"), ("by-hand", 3, "save requests automatically autosave auto-save manual by hand changes draft"), ("limit", 3, "time limit timeout seconds")
     ("history", 3, "keep a history past clear"), ("backup", 3, "backup restore export save"), ("ask", 3, "backup restore export save")
     ("proxy", 4, "proxy http socks"), ("certs", 4, "client certificates tls ssl mtls pem p12 pfx key"), ("cookies", 4, "cookies jar clear")
     ("start", 5, "at the start open last request launch"), ("updates", 5, "look for updates automatically version check"), ("usage", 5, "share anonymous usage statistics analytics telemetry privacy tracking"), ("version", 5, "version update check about"), ("reset", 5, "reset defaults")
@@ -714,6 +719,9 @@ priv fn all_settings(s: App, mut v: ui.View<Msg>) {
             if !s.new_headers.is_empty() { ui.kit.button(mut v, "clear", "Clear", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, p.kit, .NewHeaders(false)) }
             let these = transfuse.plain_headers(s.headers.text)
             if !these.is_empty() && these != s.new_headers { ui.kit.button(mut v, "use", "Use the open request's", small, p.kit, .NewHeaders(true)) }
+        }
+        setting(s, mut v, "by-hand", "Save requests automatically", "When it's off, changes to a saved request wait until you press ${keys[2].text()} or click Save. Sending uses what you typed.", ink, quiet) { mut v =>
+            toggle(p, mut v, "Save requests automatically", !c.by_hand, .ByHand(!c.by_hand))
         }
         let limit: u64 = 0
         for i in 0..transfuse.LIMITS.len() { if transfuse.LIMITS[i] == c.limit { limit = i } }
@@ -1128,6 +1136,7 @@ priv fn line_row(s: App, mut v: ui.View<Msg>, i: u64, l: Line) {
             let tag = v.style(ui.Style { color: .Some(rgb(method_ink(p, method))), font: ui.Font.sized(10.0, ui.FACE_MONO) })
             v.text_box("method", if method.len() > 5 { method[0..3].clone() } else { method.clone() }, .Fixed(34.0), .Hug, tag)
             v.text_box("name", l.name, .Fill, .Fixed(17.0), label)
+            if s.drafts.contains(s.saved[at].name) { v.rect("unsaved", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: v.style(ui.Style { bg: .Some(rgb(p.amber)), radius: 3.0 }) }) }
         } else {
             v.on_click(.Fold("${l.mark}${l.dir}"))
             v.system_symbol("chev", if l.open { "chevron.down" } else { "chevron.right" }, 12.0, 10.0, 1u8, .Color { color: rgb(p.quiet) })

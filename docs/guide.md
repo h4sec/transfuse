@@ -10,7 +10,7 @@ On Windows and Linux, press Ctrl instead of Command.
 |---|---|
 | Return in the address, or Command-Return anywhere | Sends |
 | Command-N | Starts a new request |
-| Command-S | Saves now. Changes to a saved request are also saved by themselves. |
+| Command-S | Saves now. Changes to a saved request are also saved by themselves, unless you [turn that off](#save-by-hand). |
 | Command-F | [Finds text](#find-text) in the reply or in the request |
 | Command-D | [Duplicates the request](#duplicate-or-delete-a-request) |
 | Command-L | Goes to the address |
@@ -47,6 +47,22 @@ Click the three dots beside a folder to change it:
 - **Delete folder:** click it twice. Everything in the folder goes, also files that aren't requests. [Undo](#duplicate-or-delete-a-request) brings it back until you close the app.
 
 Folders are real folders in `~/Transfuse`. You can also change them in Finder or your file manager, then open Transfuse again.
+
+## Save by hand
+
+At first, the app saves each change to a saved request by itself. To try something without changing the saved request, turn that off:
+
+1. Open Settings.
+2. Under Requests, turn off Save requests automatically.
+
+From then on, **Send** uses what you typed, and the saved request stays as it was. A dot in the list marks each request with changes that aren't saved. Under the open one, click **Save** or press Command-S to keep the changes, or click **Revert** twice to go back to the saved request.
+
+- Your changes stay when you open another request or close the app. They are in `~/Transfuse/.drafts`, in plain text, and git ignores that folder. A backup doesn't have them.
+- A run of a folder, the mock server, a shared file, AI tools and `transfuse run` use the saved request.
+- A new request is saved when you first send it. A new name and changes to variables are saved by themselves.
+- Duplicate makes a copy with your changes, and leaves the first request as it was.
+- If you delete a request, its changes that aren't saved are gone. Undo brings back the saved request.
+- If you turn the setting on again, changes from before are saved when you next type in that request or click Save.
 
 ## Duplicate or delete a request
 
@@ -585,7 +601,7 @@ FAIL  404  GET  Shop/2 List  41 ms
 - **Proxy and client certificates:** it uses the ones from Settings. They are read from the folder with the requests, so `--dir` uses that folder's.
 - **gRPC:** it makes your saved [gRPC](#grpc) calls too, and shows their gRPC status, such as `ok    0 OK  gRPC  Shop/Get`. If a call gets many messages, it stops after 30 seconds or about 100 KB, and what came by then is the reply.
 - **Cookies:** it doesn't use or keep any. If an API signs in with a cookie, run the folder in the window.
-- **In Git:** if the folder with the requests is in a repository, add `.tokens`, `.cookies`, `.proxy`, `.certificates`, `.certs`, `.history`, `.deleted`, `.sign-in`, `.*.secrets*` and any `.env` file with secrets to `.gitignore`. An import adds all of them except the `.env` files.
+- **In Git:** if the folder with the requests is in a repository, add `.tokens`, `.cookies`, `.proxy`, `.certificates`, `.certs`, `.history`, `.drafts`, `.deleted`, `.sign-in`, `.*.secrets*` and any `.env` file with secrets to `.gitignore`. An import adds all of them except the `.env` files.
 - **Imported secrets in CI:** the [private files](#passwords-and-tokens-in-an-import) aren't in the repository. Write their values to an environment for the job, with the same names, such as `imported_token`.
 - **Mock server:** `transfuse mock Shop` answers on port 4010, or on the next free one, until you press Ctrl-C. `--port 5000` chooses another. It prints a line for each request, and reads your files again when they change.
 - It never looks for updates and doesn't add to the history.

@@ -46,6 +46,8 @@ pub struct Choices { zoom: u64 = 100, text: u64 = 125, colour: u64 = 0, font: st
     own: Option<u32> = .None
     /// Whether rows are less high, whether the last request opens at the start, and one of the `LIMITS`.
     compact: bool = false, reopen: bool = false, limit: u64 = 0
+    /// Whether changes to a saved request wait until the user saves them.
+    by_hand: bool = false
 }
 
 /// The place of the user's own colour, after the `COLOURS`.
@@ -97,7 +99,7 @@ pub fn choices_in(folder: str) -> Choices needs { std.sys.Fs } {
         for n in ZOOMS { if line == "zoom $n" { s.zoom = n } }
         for n in TEXTS { if line == "text $n" { s.text = n } }
         for i in 0..COLOURS.len() { if line == "colour ${COLOURS[i]}" { s.colour = i } }
-        match line { "wrap on" => s.wrap = true, "numbers off" => s.numbers = false, "json raw" => s.laid = false, "compact on" => s.compact = true, "start last" => s.reopen = true, _ => {} }
+        match line { "wrap on" => s.wrap = true, "numbers off" => s.numbers = false, "json raw" => s.laid = false, "compact on" => s.compact = true, "start last" => s.reopen = true, "save hand" => s.by_hand = true, _ => {} }
         for n in INDENTS { if line == "indent $n" { s.indent = n } }
         for n in LIMITS { if line == "limit $n" { s.limit = n } }
         if line.starts_with("own ") { s.own = colour_in(line[4..line.len()]) }
@@ -126,6 +128,7 @@ pub fn keep_choices(folder: str, s: Choices) -> bool needs { std.sys.Fs } {
     if s.indent != 2 { out.push("indent ${s.indent}\n") }
     if s.compact { out.push("compact on\n") }
     if s.reopen { out.push("start last\n") }
+    if s.by_hand { out.push("save hand\n") }
     if s.limit != 0 { out.push("limit ${s.limit}\n") }
     for i in 0..DEEDS.len() { if s.chords[i] != CHORDS[i] { out.push("keys ${DEED_WORDS[i]} ${s.chords[i].line()}\n") } }
     let done: Option<()> = try replace_file(std.path.join(folder, VIEW), out)
