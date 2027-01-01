@@ -7,6 +7,7 @@ struct Pin {
     status: i64, micros: i64, size: u64, body: Vec<u8>
     summary: str = "", before: str = "", after: str = ""
     removed: u64 = 0, added: u64 = 0
+    ignored: Vec<str> = [], fields: Vec<(u64, u64, str)> = []
 }
 
 /// Open the saved bytes in their own read-only pane. The latest reply can be filtered or in Base64.
@@ -29,6 +30,7 @@ fn App.clear_pin(mut s: App) {
     s.viewing = .Reply
     s.pinned = transfuse.Code { editable: false }
     s.diff = transfuse.Code { editable: false }
+    s.ignore_path = ""
     s.changes = ChangeList {}
     s.pin = .None
 }
@@ -43,6 +45,7 @@ fn App.compare(mut s: App, r: transfuse.Reply) {
     s.viewing = .Reply
     if !r.rpc.is_empty() { s.clear_pin(); return }
     let .Some(pin) = std.mem.replace(mut s.pin, .None) else { return }
+    s.ignore_path = ""
     s.diff = pin.compare(r, s.choices.indent)
     s.changes = changes_in(s.diff)
     if !s.diff.text.is_empty() && s.filter.trim().is_empty() { s.viewing = .Diff }
@@ -68,6 +71,7 @@ fn App.pin_reply(mut s: App) {
 
 /// Compare once when the reply arrives. Formatting and filtering don't change the bytes.
 fn Pin.compare(mut pin: Pin, r: transfuse.Reply, indent: u64 = 2) -> transfuse.Code {
+    pin.fields = []
     pin.removed = 0
     pin.added = 0
     pin.before = ""
@@ -81,10 +85,11 @@ fn Pin.compare(mut pin: Pin, r: transfuse.Reply, indent: u64 = 2) -> transfuse.C
         pin.summary = if pin.size == body.len() { "First 64 KB match" } else { "Size changed beyond 64 KB" }
     } else if at == pin.size && at == body.len() {
         pin.summary = "Body unchanged"
-    } else if pin.size <= PIN_MAX && body.len() <= PIN_MAX && json_diff(pin.body, body, indent) is .Some(found) {
+    } else if pin.size <= PIN_MAX && body.len() <= PIN_MAX && json_diff(pin.body, body, indent, pin.ignored) is .Some(found) {
+        pin.fields = found.fields.clone()
         pin.removed = found.removed
         pin.added = found.added
-        pin.summary = if found.removed + found.added == 0 { "Same JSON, different bytes" } else { "JSON changed" }
+        pin.summary = if found.removed + found.added == 0 { if pin.ignored.is_empty() { "Same JSON, different bytes" } else { "No other changes" } } else { "JSON changed" }
         return transfuse.Code.of(found.text, "json-diff", false)
     } else {
         pin.summary = "Body changed at byte ${at + 1}"

@@ -1,0 +1,33 @@
+namespace transfuse.app
+
+fn App.path_at_change(s: App) -> str {
+    let .Some(pin) = s.pin else { return "" }
+    let n: u64 = 0
+    for start in s.diff.starts {
+        if start > s.diff.caret || start >= s.diff.text.len() { break }
+        let mark = s.diff.text.byte(start)
+        if mark == 43 || mark == 45 { n += 1 }
+        else { if start == s.diff.caret { return "" }; continue }
+    }
+    if n == 0 || s.diff.diff_mark(s.diff.row_of(s.diff.caret)) == 32 { return "" }
+    for (first, end, path) in pin.fields { if first < n && n <= end { return path.clone() } }
+    ""
+}
+
+/// Rebuild from the original bytes, never from formatted, filtered or encoded text.
+fn App.change_ignored(mut s: App, restore: bool) {
+    if !(s.displayed() is .Diff) || s.sending || s.diff.text.is_empty() { return }
+    let .Some(r) = s.result else { return }
+    if r.bytes > PIN_MAX { return }
+    let .Some(pin) = std.mem.replace(mut s.pin, .None) else { return }
+    if restore { pin.ignored = [] }
+    else if !s.ignore_path.is_empty() && pin.ignored.len() < 32 && !pin.ignored.contains(s.ignore_path) {
+        pin.ignored.push(s.ignore_path.clone())
+    }
+    s.pin = .Some(move pin)
+    let body = if s.raw is .Some(raw) { raw.clone() } else { std.bytes.of_str(s.reply.text) }
+    let compact = !s.changes.full.is_empty()
+    s.compare(transfuse.Reply { status: r.status, body })
+    if !s.diff.text.is_empty() { s.viewing = .Diff }
+    if compact { s.change_context() }
+}

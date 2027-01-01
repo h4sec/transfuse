@@ -1,0 +1,32 @@
+namespace transfuse.app
+
+test "ignore one nested value across resends and restore without changing the saved bytes" {
+    provide { std.sys.MemFs } {
+        let s = App.start("/box")
+        let old = "{\"meta\":{\"id\":1},\"id\":2}"
+        s.arrived(json_reply(old))
+        s.keep_raw(std.bytes.of_str(old))
+        tell(mut s, .PinReply)
+        for id in [3u64, 4] {
+            let text = "{\"meta\":{\"id\":$id},\"id\":5}"
+            s.arrived(json_reply(text))
+            s.keep_raw(std.bytes.of_str(text))
+            if id == 3 {
+                tell(mut s, .ChangeContext)
+                s.diff.caret = s.diff.text.find("id")?
+                s.ignore_path = s.path_at_change()
+                assert s.ignore_path == "meta.id"
+                tell(mut s, .ChangeJump(false))
+                assert s.ignore_path.is_empty()
+                s.diff.caret = s.diff.text.find("id")?
+                s.ignore_path = s.path_at_change()
+                tell(mut s, .IgnoreField)
+                assert !s.changes.full.is_empty() && !s.diff.text.contains("meta")
+            }
+            assert s.pin is .Some(p) && p.added == 1 && p.removed == 1 && p.body == std.bytes.of_str(old)
+            assert s.raw == .Some(std.bytes.of_str(text)) && !s.sending
+        }
+        tell(mut s, .RestoreFields)
+        assert s.pin is .Some(p) && p.added == 2 && p.ignored.is_empty()
+    }
+}

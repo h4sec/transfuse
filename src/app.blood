@@ -264,6 +264,8 @@ pub enum Msg {
     Compare(Which)
     ChangeJump(bool)
     ChangeContext
+    IgnoreField
+    RestoreFields
     ClearPin
     Look(transfuse.Look)
     /// Opens the search in a text, with what is selected. Then what is typed there, the next hit or the one before, and the end of it.
@@ -429,6 +431,7 @@ pub struct App {
     /// The replies of the requests that were open before, the newest last. They are only kept in memory.
     shelf: Vec<Shelved> = []
     pin: Option<Pin> = .None
+    ignore_path: str = ""
     changes: ChangeList = ChangeList {}
     viewing: Which = .Reply
     diff: transfuse.Code = transfuse.Code { editable: false }
@@ -686,7 +689,7 @@ priv fn App.jump(mut s: App, back: bool, stay: bool) {
         .Some(.GraphVars) => s.query_vars.jump(back, stay)
         .Some(.Reply) => { s.dismiss_pick(); s.reply.jump(back, stay) }
         .Some(.Pinned) => s.pinned.jump(back, stay)
-        .Some(.Diff) => { s.diff.jump(back, stay); s.sync_change() }
+        .Some(.Diff) => { s.ignore_path = ""; s.diff.jump(back, stay); s.sync_change() }
         .Some(.ReplyHead) => s.reply_head.jump(back, stay)
         .Some(.Sent) => s.sent.jump(back, stay)
         .Some(.Console) => s.console.jump(back, stay)
@@ -1322,7 +1325,7 @@ priv fn App.shelve(mut s: App) {
 
 fn App.trim_shelf(mut s: App) {
     // Count the two extra texts and leave room for the short raw excerpts.
-    let size: u64 = if s.pin is .Some(pin) { pin.body.len() + s.pinned.text.len() + s.diff.text.len() + s.changes.full.len() + s.changes.starts.len() * 8 + 512 } else { 0 }
+    let size: u64 = if s.pin is .Some(pin) { pin.body.len() + pin.fields.len() * 176 + pin.ignored.len() * 160 + s.pinned.text.len() + s.diff.text.len() + s.changes.full.len() + s.changes.starts.len() * 8 + 512 } else { 0 }
     for x in s.shelf { size += x.size() }
     while size > SHELF_MAX { size -= s.shelf[0].size(); let _ = try s.shelf.remove(0) }
 }
@@ -1981,8 +1984,10 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
             }
             if which is .Reply || which is .Pinned || (which is .Diff && !s.diff.text.is_empty()) { s.viewing = which }
         }
-        .ChangeJump(back) => s.jump_change(back)
-        .ChangeContext => s.change_context()
+        .IgnoreField => s.change_ignored(false)
+        .RestoreFields => s.change_ignored(true)
+        .ChangeJump(back) => { s.jump_change(back); s.ignore_path = "" }
+        .ChangeContext => { s.change_context(); s.ignore_path = "" }
         .ClearPin => s.clear_pin()
         .Save => { s.dirty = true; let _ = s.write(false) }
         .Revert => if s.open is .Some(i) {
@@ -2385,7 +2390,10 @@ priv fn App.act(mut s: App, which: Which, act: transfuse.Act, pane: transfuse.Pa
         .Pinned => change(mut s.pinned, act, pane)
         .Diff => {
             let changed = change(mut s.diff, act, pane)
-            if act is .Press { .. } || act is .Key { .. } || act is .Drag { .. } { s.sync_change() }
+            if act is .Press { .. } || act is .Key { .. } || act is .Drag { .. } {
+                s.sync_change()
+                s.ignore_path = if act is .Press { .. } { s.path_at_change() } else { "" }
+            }
             changed
         }
         .ReplyHead => change(mut s.reply_head, act, pane)

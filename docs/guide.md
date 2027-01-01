@@ -372,6 +372,8 @@ For two JSON objects or lists up to 64 KB, **Diff** shows the changes right in t
 
 Use Previous and Next in Diff to jump between groups of changed lines. Changes only hides unchanged lines and Show all brings them back. Copy takes the view on show.
 
+Click a red or green line and choose Ignore to skip that path for the rest of the pin. The path is replaced by an ellipsis in Diff. Restore all brings the fields back. This works for up to 32 simple paths, among the first 256 changed values. Array indexes refer to positions. The original replies stay intact.
+
 Click **Pinned** or **Latest** to read either body on its own. Find and Copy work on the view you're reading. Latest keeps your choice of format and Filter. With a filter, the latest reply stays on show until you choose Diff or Pinned, which show unfiltered values.
 
 For other replies, including broken JSON and documents too large or deep to lay out together, the app compares the first 64 KB as they came. If only that part matches, it says so. The pin keeps at most those 64 KB.

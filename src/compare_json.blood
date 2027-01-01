@@ -1,7 +1,29 @@
 namespace transfuse.app
 
 /// A read-only, unified view. Each line starts with a space, minus or plus.
-struct JsonDiff { text: str = "", removed: u64 = 0, added: u64 = 0, indent: str }
+struct JsonDiff { text: str = "", removed: u64 = 0, added: u64 = 0, indent: str
+    ignored: Vec<str> = [], fields: Vec<(u64, u64, str)> = []
+}
+
+/// Keep a bounded index of changed lines. Counting only marked lines also works in Changes only.
+priv fn JsonDiff.record(mut d: JsonDiff, from_: u64, path: str) {
+    if !path.is_empty() && path.len() <= 128 && d.fields.len() < 256 && d.added + d.removed > from_ {
+        d.fields.push((from_, d.added + d.removed, path.clone()))
+    }
+}
+
+priv fn child_path(path: str, key: str) -> str {
+    if key.is_empty() || key.contains(".") || key.contains("[") || key.contains("]") || key.contains("\n") || key.contains("\r") || key.trim() != key || path.len() + key.len() > 128 { return "" }
+    if path.is_empty() { key.clone() } else { "$path.$key" }
+}
+
+priv fn JsonDiff.single(mut d: JsonDiff, v: std.json.Value, mark: str, pad: str, label: str, comma: bool, path: str) -> bool {
+    if d.ignored.contains(path) { return d.line(" ", pad, "$label…", comma) }
+    let from_ = d.added + d.removed
+    let ok = d.whole(v, mark, pad, label, comma)
+    d.record(from_, path)
+    ok
+}
 
 priv fn JsonDiff.line(mut d: JsonDiff, mark: str, pad: str, value: str, comma: bool) -> bool {
     if !d.text.is_empty() { d.text.push("\n") }
@@ -33,7 +55,8 @@ priv fn JsonDiff.whole(mut d: JsonDiff, v: std.json.Value, mark: str, pad: str, 
 
 /// Use the latest field order. A reordered object isn't a change. Bound searches
 /// in wide objects and fall back to bytes if a field name isn't unique.
-priv fn JsonDiff.walk(mut d: JsonDiff, a: std.json.Value, b: std.json.Value, pad: str, label: str, comma: bool) -> bool {
+priv fn JsonDiff.walk(mut d: JsonDiff, a: std.json.Value, b: std.json.Value, pad: str, label: str, comma: bool, path: str, root: bool = false) -> bool {
+    if !path.is_empty() && d.ignored.contains(path) { return d.line(" ", pad, "$label…", comma) }
     if a is .Object { keys, values } && b is .Object { keys: names, values: items } {
         if keys.len() > 256 || names.len() > 256 || !d.line(" ", pad, "$label{", false) { return false }
         let next = "$pad${d.indent}"
@@ -41,7 +64,7 @@ priv fn JsonDiff.walk(mut d: JsonDiff, a: std.json.Value, b: std.json.Value, pad
         for i in 0..keys.len() {
             if seen.contains(keys[i]) { return false }
             seen.push(keys[i].clone())
-            if b.get_view(keys[i]) is .None && !d.whole(values[i], "-", next, "${std.json.encode(keys[i])}: ", i + 1 < keys.len()) { return false }
+            if b.get_view(keys[i]) is .None && !d.single(values[i], "-", next, "${std.json.encode(keys[i])}: ", i + 1 < keys.len(), if root || !path.is_empty() { child_path(path, keys[i]) } else { "" }) { return false }
         }
         seen.clear()
         for i in 0..names.len() {
@@ -49,9 +72,10 @@ priv fn JsonDiff.walk(mut d: JsonDiff, a: std.json.Value, b: std.json.Value, pad
             seen.push(names[i].clone())
             let key = "${std.json.encode(names[i])}: "
             let more = i + 1 < names.len()
+            let here = if root || !path.is_empty() { child_path(path, names[i]) } else { "" }
             if a.get_view(names[i]) is .Some(old) {
-                if !d.walk(old, items[i], next, key, more) { return false }
-            } else if !d.whole(items[i], "+", next, key, more) { return false }
+                if !d.walk(old, items[i], next, key, more, here) { return false }
+            } else if !d.single(items[i], "+", next, key, more, here) { return false }
         }
         return d.line(" ", pad, "}", comma)
     }
@@ -59,24 +83,28 @@ priv fn JsonDiff.walk(mut d: JsonDiff, a: std.json.Value, b: std.json.Value, pad
         if !d.line(" ", pad, "$label[", false) { return false }
         let next = "$pad${d.indent}"
         for i in 0..std.num.max(a.len(), b.len()) {
+            let here = if root || !path.is_empty() { "$path[$i]" } else { "" }
             if a.at_view(i) is .Some(old) {
                 if b.at_view(i) is .Some(new) {
-                    if !d.walk(old, new, next, "", i + 1 < b.len()) { return false }
-                } else if !d.whole(old, "-", next, "", i + 1 < a.len()) { return false }
-            } else if b.at_view(i) is .Some(new) && !d.whole(new, "+", next, "", i + 1 < b.len()) { return false }
+                    if !d.walk(old, new, next, "", i + 1 < b.len(), here) { return false }
+                } else if !d.single(old, "-", next, "", i + 1 < a.len(), here) { return false }
+            } else if b.at_view(i) is .Some(new) && !d.single(new, "+", next, "", i + 1 < b.len(), here) { return false }
         }
         return d.line(" ", pad, "]", comma)
     }
     if a == b { return d.whole(b, " ", pad, label, comma) }
-    d.whole(a, "-", pad, label, comma) && d.whole(b, "+", pad, label, comma)
+    let from_ = d.added + d.removed
+    let ok = d.whole(a, "-", pad, label, comma) && d.whole(b, "+", pad, label, comma)
+    d.record(from_, path)
+    ok
 }
 
-fn json_diff(before: [u8], after: [u8], indent: u64) -> Option<JsonDiff> {
+fn json_diff(before: [u8], after: [u8], indent: u64, ignored: Vec<str> = []) -> Option<JsonDiff> {
     let a: Option<std.json.Value> = try std.json.decode_value_bytes(before, 64)
     let .Some(a) = move a else { return .None }
     if !a.is_array() && !a.is_object() { return .None }
     let b: Option<std.json.Value> = try std.json.decode_value_bytes(after, 64)
     let .Some(b) = move b else { return .None }
-    let d = JsonDiff { indent: if indent == 0 { "\t" } else { " ".repeat(indent) } }
-    if d.walk(a, b, "", "", false) { .Some(move d) } else { .None }
+    let d = JsonDiff { ignored: ignored.clone(), indent: if indent == 0 { "\t" } else { " ".repeat(indent) } }
+    if d.walk(a, b, "", "", false, "", true) { .Some(move d) } else { .None }
 }

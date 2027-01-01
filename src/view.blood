@@ -1469,6 +1469,16 @@ priv fn compare_replies(s: App, mut v: ui.View<Msg>, pin: Pin, r: Result, w: f32
         let latest = if r.status == 0 { "No reply" } else { "${r.status} · ${transfuse.time_text(r.micros)}" }
         v.text_box("comparison-times", "${pin.status} · ${transfuse.time_text(pin.micros)}    →    $latest", .Fill, .Fixed(HINT_H), quiet)
     }
+    if s.viewing is .Diff && (!pin.ignored.is_empty() || !s.ignore_path.is_empty()) {
+        v.row("ignored", ui.Box { h: .Fixed(30.0), align: .Center, gap: 6.0, style: bar }) { mut v =>
+            if !s.ignore_path.is_empty() && pin.ignored.len() < 32 {
+                link(p, mut v, "ignore", "Ignore", .IgnoreField)
+                v.text_box("path", s.ignore_path, .Fill, .Fixed(20.0), quiet)
+            } else { v.text_box("names", std.text.join(pin.ignored, ", "), .Fill, .Fixed(20.0), quiet) }
+            if !pin.ignored.is_empty() { link(p, mut v, "restore", "Restore all (${pin.ignored.len()})", .RestoreFields) }
+        }
+        height += 30.0
+    }
     if s.viewing is .Diff && !s.changes.starts.is_empty() {
         let n = s.changes.starts.len()
         v.row("navigate", ui.Box { h: .Fixed(30.0), align: .Center, gap: 8.0, style: bar }) { mut v =>
@@ -1476,6 +1486,7 @@ priv fn compare_replies(s: App, mut v: ui.View<Msg>, pin: Pin, r: Result, w: f32
             v.text("at", if s.changes.at is .Some(i) { "${i + 1} / $n" } else { if n == 1 { "1 change" } else { "$n changes" } }, v.style(ui.Style { color: .Some(rgb(p.name)), font: ui.Font.sized(12.0, ui.FACE_MEDIUM) }))
             link(p, mut v, "next", "Next", .ChangeJump(false))
             v.space()
+            if w >= 460.0 && !pin.fields.is_empty() && s.ignore_path.is_empty() && pin.ignored.is_empty() { v.text("hint", "Click a change to ignore it", quiet) }
             link(p, mut v, "context", if s.changes.full.is_empty() { "Changes only" } else { "Show all" }, .ChangeContext)
         }
         return height + 30.0
