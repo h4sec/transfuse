@@ -11,6 +11,14 @@ pub extern service Keys {
     fn utf8(name: [u8], text: [u8], mut out: [u8]) -> i64 = "transfuse_keys_utf8"
     /// Unpacks a file of a zip into `out` on a Mac, which has what it needs for that. Gives how long it is. Other systems use Blood's own.
     fn inflate(from_: [u8], mut out: [u8]) -> i64 = "transfuse_keys_inflate"
+    /// Sends a request with curl's `settings` inside the app, over a connection that is still open if there is one. Gives a number for it, or 0 if the program `curl` has to send it. See src/line.c.
+    fn send(settings: [u8]) -> i64 = "transfuse_keys_send"
+    /// Takes what has come since the last time, of the body (0) or of what curl writes beside it (1). Gives how much that is, and -1 after the last of it.
+    fn came(id: i64, notes: i32, mut out: [u8]) -> i64 = "transfuse_keys_came"
+    /// Waits up to `ms` milliseconds for more.
+    fn wait(id: i64, ms: i32) = "transfuse_keys_wait"
+    /// Stops the request, or forgets it if it is over. Says whether it went well.
+    fn stop(id: i64) -> bool = "transfuse_keys_stop"
 }
 
 /// Stands for a certificate in what `route_config` gives on Windows. Curl takes the line for a comment.

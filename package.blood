@@ -25,8 +25,8 @@ Package {
     // Without this, Windows opens a black console window beside the app.
     ffi: Ffi {
         symbols: ["transfuse_window_*", "transfuse_keys_*"]
-        macos: Link { c_sources: ["src/window_mac.m"], c_flags: ["-fobjc-arc"], libs: ["compression"], frameworks: ["AppKit", "UniformTypeIdentifiers"] }
-        linux: Link { c_sources: ["src/window_other.c"] }
-        windows: Link { c_sources: ["src/window_other.c", "src/pipe_win.c"], libs: ["ws2_32", "secur32", "ole32", "shell32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+        macos: Link { c_sources: ["src/window_mac.m", "src/line.c"], c_flags: ["-fobjc-arc"], libs: ["compression", "curl"], frameworks: ["AppKit", "UniformTypeIdentifiers"] }
+        linux: Link { c_sources: ["src/window_other.c", "src/line.c"] }
+        windows: Link { c_sources: ["src/window_other.c", "src/pipe_win.c", "src/line_win.c"], libs: ["winhttp", "shlwapi", "ws2_32", "secur32", "ole32", "shell32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
     }
 }

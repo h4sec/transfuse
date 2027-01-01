@@ -135,7 +135,7 @@ pub fn Carry.all_vals(c: Carry) -> Map<str, str> {
 pub fn Carry.waits(c: Carry, folder: str, name: str, r: Request) -> bool needs { std.sys.Fs } { !scripts_for(folder, name, r, false).is_empty() && c.lets(folder, name) }
 
 /// Starts the scripts for one side of a request. `r` is the request that they see.
-pub fn Carry.begin(c: Carry, folder: str, name: str, r: Request, reply: Option<Reply>, list: Vec<Script>) -> Result<Play, str> needs { std.sys.Fs, std.sys.Process, std.sys.Clock } { Play.open(c.exe ?? "", c.given(folder, name, r, reply, list)) }
+pub fn Carry.begin(c: Carry, folder: str, name: str, r: Request, reply: Option<Reply>, list: Vec<Script>) -> Result<Play, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } { Play.open(c.exe ?? "", c.given(folder, name, r, reply, list)) }
 
 /// Runs the scripts that come before a request. Gives the request as they leave it, or why it can't be sent.
 pub fn Carry.before(mut c: Carry, folder: str, name: str, r: Request) -> Result<Request, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } {
@@ -350,7 +350,7 @@ pub linear struct Play {
     end_ms: u64
 }
 
-pub fn Play.open(exe: str, given: str) -> Result<Play, str> needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+pub fn Play.open(exe: str, given: str) -> Result<Play, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let path = engine_path(exe)
     if exe.is_empty() || !(std.sys.Fs.exists(path) catch { _ => false }) { return .Err("The part of Transfuse that runs scripts is missing. Install Transfuse again.") }
     let started: Option<std.sys.IoChild> = try std.sys.spawn_io(std.sys.argv_command([path]), std.sys.SpawnOptions {
@@ -420,14 +420,14 @@ priv fn Play.ask(mut p: Play, new: std.json.Value, folder: str, jar: bool) needs
     }
 }
 
-pub fn Play.drop(move p: Play) needs { std.sys.Process } {
+pub fn Play.drop(move p: Play) needs { Keys, std.sys.Process } {
     let Play { child, wire, .. } = move p
     std.sys.IoChild.abort(move child)
     if move wire is .Some(w) { Wire.drop(move w) }
 }
 
 /// Ends scripts after `pump` gave what came of them.
-pub fn Play.finish(move p: Play, done: Played) -> Played needs { std.sys.Process } {
+pub fn Play.finish(move p: Play, done: Played) -> Played needs { Keys, std.sys.Process } {
     if !done.gone { Play.drop(move p); return done.clone() }
     let Play { child, wire, .. } = move p
     if move wire is .Some(w) { Wire.drop(move w) }

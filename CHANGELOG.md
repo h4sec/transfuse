@@ -6,6 +6,7 @@ Transfuse 0.30.0 runs scripts before and after a request, and notices a typed pa
 
 ### Added
 
+- **0.38.0:** Send several requests of a folder at a time with `transfuse run Shop --parallel 8`. The results still show in order. A request with a script or a value to save waits for the ones before it, and the ones after it wait for it. Before, a run always sent one request after another. Thanks to robbyklein for the idea.
 - **0.38.0:** Put the list in your own order. Click Sort beside Search, choose My own order, and drag requests and folders up or down. Runs, `transfuse run` and AI tools use that order too. Imported collections keep the order they had in Postman, Bruno or OpenAPI. The order is in a file named `.order` beside your requests, so you can share it with git. Before, the list was always sorted by name, and only the Runner had another order.
 - **0.37.0:** Save changes to requests by hand. Open Settings and turn off Save requests automatically. You can then change and send a saved request as often as you like, and it only changes when you click Save. Revert goes back to the saved one. Changes that aren't saved stay when you open another request or close the app, and a dot in the list shows where they are. Before, each change was saved by itself after a second. Thanks to ddatsh for the idea.
 - **0.37.0:** Make a check from a reply. Click a field in a JSON reply, then Check. The app suggests one, such as `users[0].active is a boolean`, and Next shows others. Change the text if you like, and click Add. Before, you had to type the path of the field yourself. Thanks to Velosand.
@@ -31,6 +32,7 @@ Transfuse 0.30.0 runs scripts before and after a request, and notices a typed pa
 
 ### Changed
 
+- **0.38.0:** Requests to the same server share a connection. On Windows, this is for requests without cookies, a proxy, a client certificate, a file or a sign-in such as Digest, and these can now use HTTP/2 too. On a Mac, a run of 30 requests to a server that is far away took 5 seconds instead of 13. Before, the app connected and set up the encryption again for each request. Thanks to robbyklein.
 - **0.38.0:** Requests are sorted by name the way people read them. `Get 2` comes before `Get 10`, and `apple` comes before `Zebra`. Before, `10` came before `2`, and every capital letter came before the small ones. This is also the order in which `transfuse run` and the Runner send a folder, so a run can have another order than before if your names have numbers or a mix of capitals. Lists that you saved in the Runner stay as they are.
 - **0.36.0:** The app is built with Blood 0.0.30. On a Mac with Apple silicon it is 5% smaller and uses about 5 MB less memory. On Linux, emoji have colours if the computer has a font for them, such as Noto Color Emoji. Before, it was built with Blood 0.0.25, and emoji on Linux had one colour.
 - **0.35.0:** The Mac app uses less memory. It keeps two copies of the window's pixels instead of up to three, which saves 14 MB in the default window on a Retina screen and more in a larger one. Before, memory could go up by that much while the app was open, and stay there.

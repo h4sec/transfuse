@@ -586,6 +586,7 @@ transfuse run Shop --data users.csv         # once for each row of a file
 transfuse run Smoke.run                     # requests in an order of your own
 transfuse run Shop --bail                   # stops after the first request that fails
 transfuse run Shop --times 5 --delay 1000   # five times, with a second between two requests
+transfuse run Shop --parallel 8             # up to eight requests at a time
 transfuse run Shop --report results.xml     # also saves the results, as JUnit or JSON
 transfuse run Shop --scripts                # also runs scripts that aren't turned on
 transfuse run Shop --dir ./api              # requests from another folder than ~/Transfuse
@@ -611,6 +612,7 @@ FAIL  404  GET  Shop/2 List  41 ms
 - **Environment:** without `--env`, it is the one you chose in the window.
 - **Folder or request:** if both have the same name, `Shop` is the request and `Shop/` is the folder.
 - **Secrets:** it never prints headers, bodies or addresses. A failed [check](#check-a-reply) prints the one value that it looked at, up to 80 characters. It leaves that out if it is the whole body, or if the name looks like a token or a password. In an error message, it hides values from replies and values whose name looks like a token or a password.
+- **Several at a time:** with `--parallel 8`, up to eight requests are on their way together, and the results still show in the order of the folder. A request with a script or with a [value to save](#use-a-value-from-a-reply) waits for the ones before it, and the ones after it wait for it. Clean-up requests, gRPC calls, and the next row or round wait too. You can choose up to 50, but not together with `--bail` or `--delay`. Only use it if the requests don't depend on each other in another way, such as one that creates what the next one reads.
 - **Scripts:** it runs the [scripts](#scripts) of collections that you turned on in the window. In CI nothing is turned on, so add `--scripts`. Only do that with scripts you have read.
 - **OAuth 2.0:** it can get and renew tokens, but it never opens a browser. A request that needs one fails and says so. Tokens are kept in `.tokens` in the folder with the requests.
 - **Proxy and client certificates:** it uses the ones from Settings. They are read from the folder with the requests, so `--dir` uses that folder's.

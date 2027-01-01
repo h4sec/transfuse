@@ -143,7 +143,7 @@ pub fn SignIn.open(want: Wanted, browser: bool) -> SignIn needs { Keys, std.sys.
     s
 }
 
-priv fn SignIn.begin(mut s: SignIn, browser: bool) needs { std.sys.Process, std.sys.Net, std.sys.Random, std.sys.Clock } {
+priv fn SignIn.begin(mut s: SignIn, browser: bool) needs { Keys, std.sys.Process, std.sys.Net, std.sys.Random, std.sys.Clock } {
     let scope = Pair { name: "scope", value: value_in(s.pairs, "scope") }
     let grant = grant_of(s.pairs)
     if grant != 1 {
@@ -206,7 +206,7 @@ priv fn form_text(pairs: Vec<Pair>) -> str {
 }
 
 /// Asks the service for a token.
-priv fn SignIn.ask(mut s: SignIn, form: Vec<Pair>) needs { std.sys.Process } {
+priv fn SignIn.ask(mut s: SignIn, form: Vec<Pair>) needs { Keys, std.sys.Process } {
     let form = form.clone()
     let headers = "Accept: application/json\nContent-Type: application/x-www-form-urlencoded"
     let id = value_in(s.pairs, "client_id")
@@ -241,7 +241,7 @@ priv fn port_of(url: str) -> Option<u16> {
 }
 
 /// Goes on with a sign-in without waiting. Gives the token, or says why there is none.
-pub fn SignIn.pump(mut s: SignIn, folder: str, browser: bool) -> Option<Result<(), str>> needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Random, std.sys.Clock } {
+pub fn SignIn.pump(mut s: SignIn, folder: str, browser: bool) -> Option<Result<(), str>> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Random, std.sys.Clock } {
     if !s.trouble.is_empty() { return .Some(.Err(s.trouble.clone())) }
     if std.mem.replace(mut s.wire, .None) is .Some(w) {
         if !w.pump() {
@@ -273,7 +273,7 @@ pub fn SignIn.pump(mut s: SignIn, folder: str, browser: bool) -> Option<Result<(
 pub fn now_s() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
 
 /// Waits at the callback for the browser to bring the code.
-priv fn SignIn.greet(mut s: SignIn) -> Option<Result<(), str>> needs { std.sys.Process, std.sys.Net, std.sys.Clock } {
+priv fn SignIn.greet(mut s: SignIn) -> Option<Result<(), str>> needs { Keys, std.sys.Process, std.sys.Net, std.sys.Clock } {
     if s.guest is .None {
         let .Some(gate) = s.gate else { return .None }
         let new: Option<std.os.Fd> = try std.sys.Net.accept_nonblocking(gate)
@@ -317,7 +317,7 @@ priv fn SignIn.greet(mut s: SignIn) -> Option<Result<(), str>> needs { std.sys.P
 
 priv fn close_quietly(move fd: std.os.Fd) needs { std.sys.Net } { let _ = try std.sys.Net.close(move fd) }
 
-pub fn SignIn.drop(move s: SignIn) needs { std.sys.Process, std.sys.Net } {
+pub fn SignIn.drop(move s: SignIn) needs { Keys, std.sys.Process, std.sys.Net } {
     let SignIn { wire, gate, guest, .. } = move s
     if move wire is .Some(w) { Wire.drop(move w) }
     if move gate is .Some(fd) { close_quietly(move fd) }
