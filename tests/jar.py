@@ -1,5 +1,5 @@
 """Compares src/jar.h with curl: both get the same cookies and have to send the same ones back.
-Older versions of curl take `n` and `N` for one cookie, and we don't, so no case has both. Usage: jar.py [CLANG] [HOW MANY RANDOM CASES]"""
+No case has what the versions of curl disagree about: `n` and `N` for one cookie, an empty `Path=`, and `ALONE` over another cookie. Usage: jar.py [CLANG] [HOW MANY RANDOM CASES]"""
 import concurrent.futures
 import http.server
 import os
@@ -80,18 +80,20 @@ def both(case):
 HOSTS = ["a.test", "www.a.test", "b.www.a.test", "xa.test", "localhost", "127.0.0.1", "10.0.0.1", "test"]
 PATHS = ["/", "/a", "/a/", "/a/b", "/ab", "/a/b/c?x=/q/r", "?q=1", "/A"]
 ASKS = [f"{s}://{h}{p}" for s in ("http", "https") for h in HOSTS[:6] for p in ("/", "/a/b/c?d=/e")]
-fixed = ["n=1", "n=", "n", "=v", " n = v w ", 'n="q;r"', "n=1; Path=/a", "n=1; Path=/a/", 'n=1; path="/a"', "n=1; Path=a", "n=1; Path=", "n=1; Domain=a.test", "n=1; domain=.A.test", "n=1; Domain=test", "n=1; Domain=.test",
+fixed = ["n=1", "n=", "n", "=v", " n = v w ", 'n="q;r"', "n=1; Path=/a", "n=1; Path=/a/", 'n=1; path="/a"', "n=1; Path=a", "n=1; Domain=a.test", "n=1; domain=.A.test", "n=1; Domain=test", "n=1; Domain=.test",
          "n=1; Domain=b.test", "n=1; Domain=www.a.test", "n=1; Domain=", "n=1; Domain=0.0.1", "n=1; Domain=127.0.0.1", "n=1; Domain=localhost", "n=1; Secure", "n=1; secure=x", "n=1; HttpOnly", "__Secure-n=1", "__Secure-n=1; Secure",
          "__Host-n=1; Secure; Path=/", "__Host-n=1; Secure; Path=/a", "__Host-n=1; Secure; Path=/; Domain=a.test", "n=1; Max-Age=100", "n=1; Max-Age=0", "n=1; Max-Age=-5", "n=1; Max-Age=x", 'n=1; Max-Age="90"', "n=1; max-age=99999999999999999999",
          "n=1; Max-Age=100; Expires=Thu, 01 Jan 1970 00:00:00 GMT", "n=1; Max-Age=0; Expires=Wed, 01 Jan 2031 00:00:00 GMT", "n=1; Expires=Wed, 01 Jan 2031 00:00:00 GMT", "n=1; Expires=Wed, 01-Jan-2031 00:00:00 GMT", "n=1; Expires=Wed, 01-Jan-31 00:00:00 GMT",
          "n=1; Expires=Thu, 01 Jan 1970 00:00:00 GMT", "n=1; Expires=Thu, 01-Jan-1970 00:00:01 GMT", "n=1; Expires=Wed Jan  1 00:00:00 2031", "n=1; Expires=Mon Jan  1 00:00:00 2024", "n=1; Expires=soon", "n=1; Expires=0", "n=1; Expires=Fri, 31 Dec 1999 23:59:59 GMT",
          "n=a\tb", "n=a=b=c", "n=1; SameSite=Lax; Priority=High", "n=1;;;Secure;", "n=" + "v" * 4000, "n=" + "v" * 4200, "n=\u00e9".encode().decode("latin-1")]
+ALONE = ["n=1; Path=a", "n=1; Domain=localhost"]
 cases = []
 for v in fixed:
     for url in ("http://www.a.test/a/b", "https://www.a.test/a/b", "http://localhost/", "http://127.0.0.1/a"):
         cases.append(([(url, [v])], [url, "http://a.test/a/b", "https://b.www.a.test/a/b/c", "http://localhost/a", "http://xa.test/a"]))
         # Over one that is there already.
-        cases.append(([(url, ["n=old; Path=/", "n=two"]), (url, [v])], [url, "https://www.a.test/"]))
+        if v not in ALONE:
+            cases.append(([(url, ["n=old; Path=/", "n=two"]), (url, [v])], [url, "https://www.a.test/"]))
 r = random.Random(7)
 for _ in range(int(sys.argv[2]) if len(sys.argv) > 2 else 600):
     steps = []
@@ -99,7 +101,7 @@ for _ in range(int(sys.argv[2]) if len(sys.argv) > 2 else 600):
         values = []
         for _ in range(r.randint(1, 3)):
             v = r.choice(["n", "m", "__Secure-n", "__Host-n"]) + "=" + str(r.randint(0, 99))
-            for name, some in [("Path", PATHS[:5] + ["/a/b", ""]), ("Domain", HOSTS + [".a.test", "A.TEST"]), ("Max-Age", ["0", "50", "-1"]), ("Expires", ["Wed, 01 Jan 2031 00:00:00 GMT", "Thu, 01 Jan 1970 00:00:00 GMT"])]:
+            for name, some in [("Path", PATHS[:5] + ["/a/b"]), ("Domain", [h for h in HOSTS if h != "localhost"] + [".a.test", "A.TEST"]), ("Max-Age", ["0", "50", "-1"]), ("Expires", ["Wed, 01 Jan 2031 00:00:00 GMT", "Thu, 01 Jan 1970 00:00:00 GMT"])]:
                 if r.random() < .35:
                     v += f"; {name}={r.choice(some)}"
             v += r.choice(["", "", "; Secure"]) + r.choice(["", "; HttpOnly"])
