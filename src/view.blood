@@ -1418,7 +1418,11 @@ priv fn json_actions(s: App, mut v: ui.View<Msg>, j: JsonPick, w: f32) {
         link(p, mut v, "dismiss", "Done", .DismissPick)
     }
     v.row("actions", row) { mut v =>
-        if s.pick_name is .Some(t) {
+        if s.draft_check is .Some(t) {
+            v.field("check", "Check", t, small_field(p, mut v, t.is_empty()), { move x => Msg.EditCheck(move x) })
+            link(p, mut v, "next", "Next", .NextCheck)
+            if transfuse.read_check(t) is .Some(_) && !s.previous_reply() { link(p, mut v, "add", "Add", .AddCheck) }
+        } else if s.pick_name is .Some(t) {
             v.field("name", "Variable name", t, small_field(p, mut v, t.is_empty()), { move x => Msg.PickName(move x) })
             if !s.previous_reply() && valid_pick_name(t.trim()) { link(p, mut v, "save", "Save rule", .SaveVariable) }
         } else {
@@ -1426,7 +1430,10 @@ priv fn json_actions(s: App, mut v: ui.View<Msg>, j: JsonPick, w: f32) {
             link(p, mut v, "value", if w < 360.0 { "Value" } else { "Copy value" }, .CopyValue)
             if j.simple {
                 link(p, mut v, "filter", "Filter", .PickFilter)
-                if !s.previous_reply() { link(p, mut v, "save", "Variable", .PickVariable) }
+                if !s.previous_reply() {
+                    link(p, mut v, "save", "Variable", .PickVariable)
+                    if j.can_check() { link(p, mut v, "check", "Check", .MakeCheck) }
+                }
             }
         }
     }

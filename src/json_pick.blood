@@ -51,4 +51,23 @@ fn valid_pick_name(name: str) -> bool {
 fn App.dismiss_pick(mut s: App) {
     s.picked_json = .None
     s.pick_name = .None
+    s.draft_check = .None
+}
+
+/// Exact values are opt-in. Avoid copying secrets and variable references into request files.
+fn JsonPick.can_check(j: JsonPick) -> bool {
+    j.simple && j.path != "status" && j.path != "body" && j.path != "time" && j.raw != "null"
+}
+
+fn JsonPick.suggestions(j: JsonPick) -> Vec<str> {
+    let v: Option<std.json.Value> = try std.json.decode_value_bytes(std.bytes.of_str(j.raw), 200)
+    let .Some(v) = move v else { return [] }
+    if !j.can_check() { return [] }
+    let kind = if v.is_array() { "an array" } else if v.is_object() { "an object" } else if v.is_str() { "a string" } else if v.is_bool() { "a boolean" } else { "a number" }
+    let out: Vec<str> = ["${j.path} is $kind", "${j.path} exists"]
+    if v.is_array() { out.push("${j.path} has ${v.len()} items") }
+    else if !v.is_object() && j.raw != "\"null\"" && !transfuse.is_secret(j.path) && !j.raw.contains("://") && j.raw.len() <= 100 && !j.raw.contains("{{") && !j.raw.contains("\\") {
+        out.push("${j.path} is ${j.raw}")
+    }
+    out
 }

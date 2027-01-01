@@ -439,6 +439,8 @@ WebSockets, gRPC calls and runs of a folder don't have this tab. To get the valu
 
 ## Check a reply
 
+Click a JSON field in the latest reply and choose Check. Next cycles through suggestions such as type, existence and list length. Edit the text and click Add to keep it. Send again to run the check. Reserved names such as `status` and null values have no suggestions.
+
 A check says what the reply of a request has to be like. For anything that a check can't say, use a [script](#scripts).
 
 1. Open the request and click Checks.

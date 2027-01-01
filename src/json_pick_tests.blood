@@ -1,5 +1,45 @@
 namespace transfuse.app
 
+test "suggested checks pass the original response and avoid embedding tokens" {
+    assert JsonPick { path: "state", raw: "\"null\"", simple: true }.suggestions().len() == 2
+    assert JsonPick { path: "link", raw: "\"https://user:pw@example.com\"", simple: true }.suggestions().len() == 2
+    let text = "{\"user\":{\"tags\":[1,2],\"token\":\"abc\",\"active\":true,\"name\":\"empty\"}}"
+    for key in ["tags", "token", "active", "name"] {
+        let .Some(j) = json_pick(text, text.find(key)?) else { assert false; return }
+        let options = j.suggestions()
+        assert options.len() == if key == "token" { 2 } else { 3 }
+        for check in options {
+            let c = transfuse.Carry {}
+            let h = transfuse.with_check("", 0, .Some(check.clone()))
+            c.judge(h, h, json_reply(text))
+            assert c.well(200)
+        }
+    }
+}
+
+test "a suggested check needs confirmation and cannot be added twice or to a changed request" {
+    provide { std.sys.MemFs } {
+        let s = App.start("/box")
+        let t = "{\"active\":true}"
+        s.arrived(json_reply(t))
+        for i in 0..2 {
+            s.picked_json = json_pick(t, 3)
+            tell(mut s, .MakeCheck)
+            assert s.draft_check == .Some("active is a boolean")
+            tell(mut s, .NextCheck)
+            assert s.draft_check == .Some("active exists")
+            assert transfuse.checks_in(s.headers.text).len() == i
+            tell(mut s, .AddCheck)
+            assert s.draft_check is .None && s.ask is .Checks && !s.sending
+        }
+        s.picked_json = json_pick(t, 3)
+        tell(mut s, .MakeCheck)
+        tell(mut s, .Url("example.test/other"))
+        tell(mut s, .AddCheck)
+        assert transfuse.checks_in(s.headers.text).len() == 1
+    }
+}
+
 test "a click on a key or value finds the same path including arrays and escaped strings" {
     let t = " {\"users\":[{\"name\":\"A\"},{\"name\":\"Zoë\"}]}"
     for at in [t.find_from("name", 22)?, t.find("Zoë")?] {
