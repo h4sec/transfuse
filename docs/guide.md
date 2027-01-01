@@ -1125,11 +1125,19 @@ The app is built without the source lines that a crash would name, because they 
 
 To build for Windows and Linux, run the Platforms workflow on GitHub and download its files. It also makes the installers, with `tools/setup.nsi`, `tools/setup.wxs`, `tools/pack-linux.sh` and `tools/pack-stores.sh`. For Linux, `tools/wgpu.sh` builds the graphics library with only what the app uses.
 
+### Send a change
+
+Nobody can push to `main` directly. Every change goes through a pull request:
+
+1. Make a branch and push it, or push to your own fork.
+2. Open a pull request to `main`. The [Checks workflow](../.github/workflows/checks.yml) then builds and tests the app on Linux, Windows and Macs, which takes about ten minutes. A change to only the docs skips this.
+3. When Checks passed is green, the pull request can be merged.
+
 ## Make a release
 
 1. Change the version in `package.blood`, `src/mcp.blood`, `src/net.blood`, `src/update.blood` and `tools/bundle.sh`. In `src/update_tests.blood`, use the version after it.
 2. In `CHANGELOG.md`, start each new entry with the version, such as `**0.24.0:**`.
-3. Push this to `main`. Run the workflow by hand first if you want to look at the result before anybody else can. Then push the tag: `git tag v0.24.0 && git push origin v0.24.0`.
+3. Open a [pull request](#send-a-change) with this, and merge it when its checks have passed. Run the Release workflow by hand first if you want to look at the result before anybody else can. Then tag the merged `main`: `git switch main && git pull && git tag v0.24.0 && git push origin v0.24.0`.
 4. Wait for the [Release workflow](../.github/workflows/release.yml). It stops if a version is wrong, or if a test fails on Linux, Windows or a Mac. It also signs both Mac apps, has Apple check them, and tests the signed apps. When every job has passed, it publishes the release, and the app offers the update to everybody.
 
 Nothing is published if a job fails. If it failed by chance, choose Re-run failed jobs. To try the workflow without publishing, run it by hand on GitHub, from `main`. The certificate for signing ends on 31 January 2028, so make a new one before that. The text about the downloads is in [tools/release.md](../tools/release.md).

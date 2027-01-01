@@ -22,6 +22,8 @@ shot() { echo "$SECONDS s: $1"; import -window root "$out-$1.png"; }
 click() { xdotool mousemove --window "$win" "$1" "$2"; sleep .06; xdotool click 1; sleep .15; }
 key() { xdotool key --clearmodifiers "$1"; sleep .12; }
 say() { xdotool type --delay 12 "$1"; sleep .15; }
+# Types in Search, so that what comes first in the list doesn't depend on its order. Nothing shows the whole list again.
+look() { click 70 67; key ctrl+a; key BackSpace; [ -z "$1" ] || say "$1"; }
 # What the reply pane holds, by way of the clipboard.
 reply() { click 900 400; key ctrl+a; key ctrl+c; timeout 5 xclip -o -selection clipboard; }
 # Whether the reply pane holds all of these texts.
@@ -157,7 +159,7 @@ pick "$here/collection.json" import Shop/Teapot.http
 ls -1 "$box"
 [ -f "$box/Shop/Users/Add.http" ] && [ -f "$box/Shop/Teapot.http" ] || fail 'importing'
 
-click 178 106; shot run-ask; click 1144 305; sleep .5   # A mock server with the example from the collection
+look Shop/; click 178 106; look ''; shot run-ask; click 1144 305; sleep .5   # A mock server with the example from the collection
 curl -s -m 5 localhost:4010/teapot | grep -qF '{"mock": true}' || fail 'answering as a mock server'
 sleep .3; shot mock; click 1147 232; sleep .3
 ! curl -s -m 2 localhost:4010/teapot || fail 'stopping the mock server'
@@ -168,7 +170,7 @@ click 900 259; shot run-open; click 700 66; key Return; sleep .5   # Opens one f
 
 pick "$here/bruno/opencollection.yml" bruno Ward/Ping.http
 wait_for grep -q 'token=abc' "$box/.Local.secrets" && ! grep -q abc "$box/Local.env" && grep -q 'GET {{host}}/ping' "$box/Ward/Ping.http" || fail 'importing from Bruno'
-click 100 222; click 700 66; key Return; sent 'GET /ping'   # Ping, in the Ward folder
+look Ward/; click 100 135; look ''; click 700 66; key Return; sent 'GET /ping'   # Ping, in the Ward folder
 shot bruno-sent
 expect '/ping' 'Bearer abc' || fail 'filling in the environment'
 click 905 26; sleep .4; shot share; click 302 381; sleep .3; shot share-one; click 302 429; sleep .3; shot share-ticked   # Shares it, with its token and one thing more

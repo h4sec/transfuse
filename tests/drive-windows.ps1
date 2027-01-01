@@ -62,6 +62,8 @@ function Drag($x, $y, $x2) {
     }
 }
 function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 150 }
+# Types in Search, so that what comes first in the list doesn't depend on its order. Nothing shows the whole list again.
+function Look($what) { Click 70 67; Keys '^a'; Keys '{BACKSPACE}'; if ($what) { Keys $what } }
 function Reply { Click 800 400; Keys '^a'; Keys '^c'; "$(Get-Clipboard -Raw)" }
 # Whether the reply pane comes to hold all of these texts.
 function Expect { foreach ($i in 1..15) { $got = Reply; if (!($args | Where-Object { !$got.Contains($_) })) { return $true } }; $false }
@@ -210,7 +212,7 @@ Import collection.json import Shop\Teapot.http
 Get-ChildItem $box | ForEach-Object Name
 if (!(Test-Path "$box\Shop\Users\Add.http") -or !(Test-Path "$box\Shop\Teapot.http")) { Fail 'importing' }
 
-Click 178 106; Shot run-ask; Click 972 305; Start-Sleep 1   # A mock server with the example from the collection
+Look 'Shop/'; Click 178 106; Look ''; Shot run-ask; Click 972 305; Start-Sleep 1   # A mock server with the example from the collection
 if (!"$(curl.exe -s -m 5 localhost:4010/teapot)".Contains('"mock": true')) { Shot mock; Fail 'answering as a mock server' }
 Start-Sleep -Milliseconds 500; Shot mock; Click 975 232; Start-Sleep 1
 if (curl.exe -s -m 5 localhost:4010/teapot) { Fail 'stopping the mock server' }
@@ -222,7 +224,7 @@ Click 800 232; Click 600 66; Keys '{ENTER}'; Start-Sleep -Milliseconds 500
 Import bruno\opencollection.yml bruno Ward\Ping.http
 if (!(Test-Path "$box\Ward\Ping.http")) { Fail 'importing from Bruno' }
 if (!(Get-Content -Raw "$box\Ward\Ping.http").Contains('GET {{host}}/ping') -or !(Get-Content -Raw "$box\.Local.secrets").Contains('token=abc') -or (Get-Content -Raw "$box\Local.env").Contains('abc')) { Fail 'keeping the environment' }
-Click 100 222; Click 600 66; Keys '{ENTER}'; Sent 'GET /ping'   # Ping, in the Ward folder
+Look 'Ward/'; Click 100 135; Look ''; Click 600 66; Keys '{ENTER}'; Sent 'GET /ping'   # Ping, in the Ward folder
 Shot bruno-sent
 if (!(Expect '/ping' 'Bearer abc')) { Fail 'filling in the environment' }
 Click 749 26; Start-Sleep -Milliseconds 400; Shot share; Click 216 343; Start-Sleep -Milliseconds 300; Shot share-one; Click 216 391; Start-Sleep -Milliseconds 300; Shot share-ticked   # Shares it, with its token and one thing more
