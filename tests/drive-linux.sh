@@ -216,12 +216,12 @@ wait_for xdotool search --onlyvisible --name '^Transfuse$'
 win=$(xdotool search --onlyvisible --name '^Transfuse$' | head -1)
 xdotool windowactivate --sync "$win"; sleep .5
 key ctrl+comma; sleep .3; group 3
-click 942 464; dialog "$HOME/kept.zip" keep 'Save a backup'
+click 942 539; dialog "$HOME/kept.zip" keep 'Save a backup'
 wait_for test -s "$HOME/kept.zip" || fail 'saving a backup'
 sleep .4; shot kept
 rm "$box/Billing/Pay.http"
-click 856 455; dialog "$HOME/kept.zip" restore 'Choose a file'
-sleep .5; shot restore-ask; click 962 466
+click 856 530; dialog "$HOME/kept.zip" restore 'Choose a file'
+sleep .5; shot restore-ask; click 962 541
 wait_for test -f "$box/Billing/Pay.http" || fail 'restoring a backup'
 ls "$box"/*.zip || fail 'keeping what was there before restoring'
 sleep .4; shot restored

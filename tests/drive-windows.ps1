@@ -269,12 +269,12 @@ Set-Content "$box\.updates" off
 $p = Start-Process $App -PassThru
 [void](WaitFor { $p.Refresh(); $p.MainWindowHandle -ne 0 }); Start-Sleep 2; Front
 Keys '^,'; Start-Sleep -Milliseconds 300; OpenGroup 3
-Click 860 424; Pick "$HOME\kept.zip" keep
+Click 860 486; Pick "$HOME\kept.zip" keep
 if (!(WaitFor { Test-Path "$HOME\kept.zip" })) { Fail 'saving a backup' }
 Start-Sleep -Milliseconds 500; Shot kept
 Remove-Item "$box\Billing\Pay.http"
-Click 780 418; Pick "$HOME\kept.zip" restore
-Start-Sleep -Milliseconds 500; Shot restore-ask; Click 878 430
+Click 780 480; Pick "$HOME\kept.zip" restore
+Start-Sleep -Milliseconds 500; Shot restore-ask; Click 878 492
 if (!(WaitFor { Test-Path "$box\Billing\Pay.http" })) { Fail 'restoring a backup' }
 if (!(Get-ChildItem $box -Filter *.zip)) { Fail 'keeping what was there before restoring' }
 Start-Sleep -Milliseconds 500; Shot restored
