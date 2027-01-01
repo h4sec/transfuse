@@ -11,6 +11,7 @@ on:
       tag: { type: string, required: true }
       only: { type: string, required: true }
   push:
+    branches: ['**']
     paths: [tools/packages/**, tools/packages.py, .github/workflows/packages.yml]
 permissions:
   contents: read
