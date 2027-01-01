@@ -211,7 +211,17 @@ test "requests to the same server share a connection" {
         if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
         let first = send(Request { url: "$AT/line" })?
         assert first.status == 200 && !first.body.is_empty()
-        assert send(Request { method: "POST", url: "$AT/line", body: "x" })?.body == first.body
+        let own = Wire.start(Request { url: "$AT/line" })?
+        assert own.id > 0
+        while !own.pump() {}
+        assert Wire.finish(move own).body == first.body
+        let own = Wire.start(Request { method: "POST", url: "$AT/line", body: "x" })?
+        assert own.id > 0
+        while !own.pump() {}
+        let posted = Wire.finish(move own)
+        assert posted.status == 200
+        assert send(Request { method: "POST", url: "$AT/line", body: "x" })?.body == posted.body
+        assert posted.body == first.body
         // One that is stopped halfway ends its own connection, and the next ones still work.
         let w = Wire.start(Request { url: "$AT/slow" })?
         let _ = w.pump()
