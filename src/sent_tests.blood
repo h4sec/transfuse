@@ -41,7 +41,7 @@ test "passwords and tokens in a body are hidden" {
 
 /// Needs `tests/server.py`, such as in `live_tests.blood`.
 test "curl really reports what it sends" {
-    provide { std.sys.SystemEnv, std.sys.SystemProcess } {
+    provide { Keys, std.sys.SystemEnv, std.sys.SystemProcess } {
         if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
         let at = "http://127.0.0.1:8765"
         let r = Request { method: "POST", url: "$at/x?api_key=k", headers: "Authorization: Basic ada:pw\nX-A: é", body: "{\"token\": \"t\"}" }

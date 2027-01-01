@@ -17,6 +17,8 @@ pub const USAGE: str = """
       --data FILE    run once for each row of a CSV or JSON file
       --times N      run N times
       --delay MS     wait that many milliseconds between two requests
+      --parallel N   send up to N requests at a time. One with a script or a value to
+                     save waits for those before it, and those after it wait for it
       --scripts      run the scripts of the requests, also ones that are off in the window
       --bail         stop after the first request that fails
       --report FILE  save the results, as .xml (JUnit) or .json
@@ -59,6 +61,7 @@ pub fn run_command(words: Vec<str>, home: str, mock: bool, exe: str) -> u8 needs
     let report = ""
     let times = ""
     let delay = ""
+    let many = ""
     let i: u64 = 0
     while i < words.len() {
         let eq = if words[i].starts_with("--") { words[i].find("=") ?? words[i].len() } else { words[i].len() }
@@ -72,17 +75,19 @@ pub fn run_command(words: Vec<str>, home: str, mock: bool, exe: str) -> u8 needs
         }
         if words[i] == "--scripts" && !mock { scripts = true; i += 1; continue }
         if words[i] == "--bail" && !mock { bail = true; i += 1; continue }
-        if word != "--env" && word != "--dir" && word != (if mock { "--port" } else { "--data" }) && (mock || (word != "--report" && word != "--times" && word != "--delay")) { return wrong("There is no option $word.") }
+        if word != "--env" && word != "--dir" && word != (if mock { "--port" } else { "--data" }) && (mock || (word != "--report" && word != "--times" && word != "--delay" && word != "--parallel")) { return wrong("There is no option $word.") }
         let value = words[i][std.num.min(eq + 1, words[i].len())..words[i].len()].clone()
         if eq == words[i].len() && i + 1 < words.len() { i += 1; value = words[i].clone() }
         if value.is_empty() { return wrong("$word needs a value.") }
-        match word { "--env" => env = .Some(value), "--data" => data = value, "--port" => port = value, "--report" => report = value, "--times" => times = value, "--delay" => delay = value, _ => folder = value }
+        match word { "--env" => env = .Some(value), "--data" => data = value, "--port" => port = value, "--report" => report = value, "--times" => times = value, "--delay" => delay = value, "--parallel" => many = value, _ => folder = value }
         i += 1
     }
     if target.is_empty() { return wrong(if mock { "Say which folder to use." } else { "Say which folder or request to run." }) }
     if !report.is_empty() && !report.ends_with(".xml") && !report.ends_with(".json") { return wrong("The name of a report ends in .xml or .json.") }
     let (rounds, pause) = (number_in(times, 1, ROUNDS_MAX), number_in(delay, 0, DELAY_MAX))
     let (.Some(rounds), .Some(pause)) = (rounds, pause) else { return wrong(if rounds is .None { ROUNDS_WRONG } else { DELAY_WRONG }) }
+    let .Some(most) = number_in(many, 1, PARALLEL_MAX) else { return wrong("The number of requests at a time has to be from 1 to $PARALLEL_MAX.") }
+    if most > 1 && (bail || pause > 0) { return wrong("Use --parallel without --bail and --delay, which need one request after another.") }
     if !times.is_empty() && !data.is_empty() { return wrong("Use --times or --data, not both.") }
     let there: Option<bool> = try std.sys.Fs.exists(folder)
     let loaded: Option<Vec<Saved>> = try load(folder)
@@ -125,6 +130,9 @@ pub fn run_command(words: Vec<str>, home: str, mock: bool, exe: str) -> u8 needs
         let over = stop
         let jumps: u64 = 0
         let next: u64 = 0
+        // The requests that were sent before their turn, and the place after the last of them.
+        let ahead = Vec.new_linear<Flight>()
+        let upto: u64 = 0
         while next < names.len() {
             let k = next
             next += 1
@@ -132,7 +140,16 @@ pub fn run_command(words: Vec<str>, home: str, mock: bool, exe: str) -> u8 needs
                 if s.name != names[k] { continue }
                 if over || (stop && k < main) { done.push(Ran { name: s.name.clone(), row: i + 1, more: "Not sent, because a request before it failed." }); continue }
                 if sent > 0 && pause > 0 { std.sys.Clock.sleep(std.time.millis(pause.to_i64())) }
-                let r = run_one(folder, s, mut carry)
+                // What cleans up needs the others to be over.
+                if upto < next { upto = k }
+                while most > 1 && ahead.len_linear() < most && upto < main {
+                    let t = s.clone()
+                    for one in list { if one.name == names[upto] { t = one.clone() } }
+                    let more = send_ahead(folder, t.name, t.request, carry)
+                    if move more is .Some(f) { ahead.push_linear(move f); upto += 1 } else { break }
+                }
+                let mine = first_of(mut ahead)
+                let r = run_one(folder, s, move mine, mut carry)
                 r.row = i + 1
                 if !carry.skipped { sent += 1 }
                 // A wrong name or an endless circle is a mistake of this request.
@@ -152,6 +169,8 @@ pub fn run_command(words: Vec<str>, home: str, mock: bool, exe: str) -> u8 needs
                 done.push(r)
             }
         }
+        // Nothing is left here, because each of them had its turn.
+        ahead.drain_with({ move f => Flight.drop(move f) })
     }
     let left = done.len() - sent
     say(printable("${if sent == 1 { "1 request" } else { "$sent requests" }}${if each.is_empty() { "" } else { " for ${rows.len()} ${each.trim()}s" }}, $bad failed${if left == 0 { "" } else { ", $left not sent" }}. ${if used.is_empty() { "No environment was used." } else { "Environment: $used" }}"))
@@ -165,6 +184,7 @@ pub fn run_command(words: Vec<str>, home: str, mock: bool, exe: str) -> u8 needs
 
 pub const ROUNDS_MAX: u64 = 10_000
 pub const DELAY_MAX: u64 = 60_000
+const PARALLEL_MAX: u64 = 50
 pub const ROUNDS_WRONG: str = "How many times has to be a number from 1 to 10,000."
 pub const DELAY_WRONG: str = "The pause has to be a number of milliseconds, up to 60,000."
 
@@ -286,15 +306,36 @@ priv fn answer_all(folder: str, dir: str, env: str, list: Vec<Saved>, port: str)
     0
 }
 
+/// Takes the first one out.
+priv fn first_of(mut all: Vec<Flight>) -> Option<Flight> needs { Keys, std.sys.Process } {
+    // Only the last one can be taken, so the others go to another list and back.
+    let back = Vec.new_linear<Flight>()
+    while all.len_linear() > 1 {
+        let f: Option<Flight> = try all.pop_linear()
+        if move f is .Some(f) { back.push_linear(move f) }
+    }
+    let out: Option<Flight> = try all.pop_linear()
+    while !back.is_empty_linear() {
+        let f: Option<Flight> = try back.pop_linear()
+        if move f is .Some(f) { all.push_linear(move f) }
+    }
+    back.drain_with({ move f => Flight.drop(move f) })
+    move out
+}
+
 /// Sends one request and says how it went.
-priv fn run_one(folder: str, s: Saved, mut carry: Carry) -> Ran needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } {
+priv fn run_one(folder: str, s: Saved, move ahead: Option<Flight>, mut carry: Carry) -> Ran needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } {
     let before = carry.vals.clone()
     let url = filled_with(folder, s.name, carry.env, carry.vals, s.request).0.url
     let rpc = is_rpc(url)
     let method = if rpc { "gRPC" } else { s.request.method.clone() }
     // Without a method, the server would only be asked what it offers, and that isn't a test of anything.
-    if rpc && split_rpc(url).1.split("/").len() < 3 { return Ran { name: s.name.clone(), shown: "---", method, more: "The address has no method. Choose one in the Message tab." } }
-    match send_own(folder, s.name, s.request, WAIT_MS, mut carry) {
+    if rpc && split_rpc(url).1.split("/").len() < 3 {
+        if move ahead is .Some(f) { Flight.drop(move f) }
+        return Ran { name: s.name.clone(), shown: "---", method, more: "The address has no method. Choose one in the Message tab." }
+    }
+    let got = if move ahead is .Some(f) { Flight.land(move f, folder, s.request, WAIT_MS, mut carry) } else { send_own(folder, s.name, s.request, WAIT_MS, mut carry) }
+    match got {
         .Ok(r) => {
             let more = if carry.miss.is_empty() { carry.passed() } else { std.text.join(carry.miss, " ").replace(SCRIPTS_OFF, "The scripts of this request didn't run. Use --scripts, or turn them on in the window.") }
             Ran { name: s.name.clone(), well: carry.well(r.status), shown: status_of(r), method, micros: r.micros, more }

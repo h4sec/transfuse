@@ -131,6 +131,22 @@ for words in [["--times", "0"], ["--times", "x"], ["--delay", "70000"], ["--time
     code, out, err = run("run", "Shop", *words)
     assert code == 2 and not out, (words, code, out, err)
 
+# Several at a time. The sixth one saves a value, so the last two wait for it.
+for i in range(1, 9):
+    put(box + f"/Many/{i}.http", f"GET {{{{host}}}}/slow?{i}{'&who={{who}}' if i > 6 else ''}\n" + ("# @set who = path\n\n" if i == 6 else "\n"))
+start = time.time()
+code, out, err = run("run", "Many", "--parallel", "5")
+took = time.time() - start
+assert code == 0 and [l.split("Many/")[1][0] for l in out.splitlines()[:-1]] == list("12345678") and "8 requests, 0 failed" in out, out + err
+assert 0.9 <= took < 2.3, took
+for words in [["--parallel", "0"], ["--parallel", "51"], ["--parallel", "2", "--bail"], ["--parallel", "2", "--delay", "5"]]:
+    code, out, err = run("run", "Many", *words)
+    assert code == 2 and not out, (words, code, out, err)
+code, out, err = run("run", "Odd", "--parallel", "3")
+assert code == 1 and out.count("FAIL") == 4 and "s3cret" not in out + err, out + err
+code, out, err = run("run", "Smoke.run", "--parallel", "4")
+assert [" ".join(l.split("  ")[-2:-1]) for l in out.splitlines()[:2]] == ["Shop/1 Sign in", "Shop"] and "Shop/2 é" in out.splitlines()[3], out + err
+
 put(box + "/Wrong.run", "Shop\n\nNope cleanup\n")
 put(box + "/Empty.run", "# nothing\n")
 for words, why in [(["Wrong.run"], "line 3: there is no request named Nope"), (["Empty.run"], "line 1"), (["Nope.run"], "There is no file Nope.run"), (["Shop", "--report", "r.txt"], ".xml or .json"), (["Shop/", "--report", "no/r.xml"], "Could not save")]:

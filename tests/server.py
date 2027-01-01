@@ -182,6 +182,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             out = b'{"users":[{"id":1,"name":"Ada Lovelace","langs":["\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e","\xc3\xa9"],"admin":true},{"id":2,"name":"Alan Turing","admin":false}],"page":1,"next":null}'
         elif self.path == "/moved":
             status, out, extra["Location"] = 302, b"", "/after"
+        elif self.path == "/line":
+            # Another connection comes from another port.
+            out = str(self.client_address[1]).encode()
+        elif self.path.startswith("/slow"):
+            time.sleep(.3)
         elif self.path == "/gzip":
             out, extra["Content-Encoding"] = gzip.compress(out), "gzip"
         elif self.path == "/binary":

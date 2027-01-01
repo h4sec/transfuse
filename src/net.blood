@@ -36,65 +36,103 @@ const LINUX: bool = std.os.target() == .Linux
 const MAC: bool = std.os.target() == .MacOs
 priv const MAX_REPLY: u64 = 268_435_456
 
-/// A request that is on its way. The Mac's own `curl` program sends it.
+/// A request that is on its way. The system's libcurl sends it, or its `curl` program if `id` is 0.
 pub linear struct Wire {
-    child: std.sys.IoChild
+    id: i64
+    child: Option<std.sys.IoChild>
     out: std.bytes.Bytes
     err: std.bytes.Bytes
 }
 
-/// Starts a request and goes on. What it says goes to curl through a pipe,
-/// because other programs can see the words a program is started with.
-pub fn Wire.start(r: Request) -> Wire needs { std.sys.Process } fails { std.sys.IoError } { Wire.start_with(r, "")? }
+/// Starts a request and goes on.
+pub fn Wire.start(r: Request) -> Wire needs { Keys, std.sys.Process } fails { std.sys.IoError } { Wire.start_with(r, "")? }
 
 /// The same with `more` of curl's settings, which don't come from the request.
-pub fn Wire.start_with(r: Request, more: str) -> Wire needs { std.sys.Process } fails { std.sys.IoError } {
+pub fn Wire.start_with(r: Request, more: str) -> Wire needs { Keys, std.sys.Process } fails { std.sys.IoError } {
+    let settings = "${r.curl_config()}$more"
+    let id = Keys.send(std.bytes.of_str(settings))
+    if id > 0 { return Wire { id, child: .None, out: std.bytes.Bytes.new(), err: std.bytes.Bytes.new() } }
+    // What it says goes to curl through a pipe, because other programs can see the words a program is started with.
     let cmd = std.sys.command(curl_path())
     // The first word has to be `-q`, or curl also reads the user's own settings.
     for word in ["-q", "--config", "-"] { std.sys.arg(mut cmd, word) }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
         stdin: .Pipe, stdout: .Capture, stderr: .Capture, own_group: true, reset_sigpipe: true
     })?
-    let w = Wire { child: move child, out: std.bytes.Bytes.new(), err: std.bytes.Bytes.new() }
     // If curl has already given up, its message says why.
-    let _: Option<()> = try w.child.write_all(std.bytes.of_str("${r.curl_config()}$more"))
-    w.child.close_stdin()
-    w
+    let _: Option<()> = try child.write_all(std.bytes.of_str(settings))
+    child.close_stdin()
+    Wire { id, child: .Some(move child), out: std.bytes.Bytes.new(), err: std.bytes.Bytes.new() }
 }
 
+/// How much is taken in at a time.
+priv const PIECE: u64 = 65_536
+
 /// Takes in what has come so far, without waiting. Says whether that was the last of it.
-pub fn Wire.pump(mut w: Wire) -> bool {
+pub fn Wire.pump(mut w: Wire) -> bool needs { Keys, std.sys.Process } {
+    let over = false
+    if w.id > 0 {
+        let piece = std.bytes.Bytes.into_vec(std.bytes.Bytes.zeroed(PIECE))
+        while true {
+            let n = Keys.came(w.id, 0, mut piece)
+            if n <= 0 { over = n < 0; break }
+            w.out.push_bytes(piece.view_of()[0..n.to_u64()])
+            if w.out.len() > MAX_REPLY { return true }
+        }
+        while true {
+            let n = Keys.came(w.id, 1, mut piece)
+            if n <= 0 { return over && n < 0 }
+            w.err.push_bytes(piece.view_of()[0..n.to_u64()])
+        }
+    }
+    if std.mem.replace(mut w.child, .None) is .Some(child) {
+        over = pump_child(mut child, mut w.out, mut w.err)
+        if std.mem.replace(mut w.child, .Some(move child)) is .Some(old) { std.sys.IoChild.abort(move old) }
+    }
+    over
+}
+
+priv fn pump_child(mut child: std.sys.IoChild, mut out: std.bytes.Bytes, mut err: std.bytes.Bytes) -> bool {
     let over = false
     while true {
-        let n: Option<u64> = try w.child.read_stdout_within(mut w.out, 0)
+        let n: Option<u64> = try child.read_stdout_within(mut out, 0)
         let .Some(n) = n else { break }
         if n == 0 { over = true; break }
-        if w.out.len() > MAX_REPLY { return true }
+        if out.len() > MAX_REPLY { return true }
     }
     // The headers of a stream are needed long before its body ends.
     while true {
-        let n: Option<u64> = try w.child.read_stderr_within(mut w.err, 0)
+        let n: Option<u64> = try child.read_stderr_within(mut err, 0)
         let .Some(n) = n else { return false }
         if n == 0 { return over }
     }
     over
 }
 
-pub fn Wire.drop(move w: Wire) needs { std.sys.Process } {
-    let Wire { child, .. } = move w
-    std.sys.IoChild.abort(move child)
+/// Waits up to `ms` milliseconds for more of the reply.
+pub fn Wire.wait(w: Wire, ms: i64) needs { Keys, std.sys.Clock } {
+    if w.id > 0 { Keys.wait(w.id, ms.to_i32()) } else { std.sys.Clock.sleep(std.time.millis(ms)) }
+}
+
+pub fn Wire.drop(move w: Wire) needs { Keys, std.sys.Process } {
+    let Wire { id, child, .. } = move w
+    if id > 0 { let _ = Keys.stop(id) }
+    if move child is .Some(c) { std.sys.IoChild.abort(move c) }
 }
 
 /// The reply, once `pump` has said that it is complete.
-pub fn Wire.finish(move w: Wire) -> Reply needs { std.sys.Process } {
-    let Wire { child, out, err } = move w
+pub fn Wire.finish(move w: Wire) -> Reply needs { Keys, std.sys.Process } {
+    let Wire { id, child, out, err } = move w
+    let ok = id > 0 && Keys.stop(id)
     if out.len() > MAX_REPLY {
-        std.sys.IoChild.abort(move child)
+        if move child is .Some(c) { std.sys.IoChild.abort(move c) }
         return Reply { error: "The reply is larger than 256 MB" }
     }
-    let ended: Option<std.sys.Exit> = try std.sys.IoChild.close_exit(move child)
-    let ok = ended is .Some(.Code { code: 0 })
     let notes = std.text.from_utf8_lossy(err)
+    if move child is .Some(c) {
+        let ended: Option<std.sys.Exit> = try std.sys.IoChild.close_exit(move c)
+        ok = ended is .Some(.Code { code: 0 })
+    }
     let body = std.bytes.Bytes.into_vec(move out)
     if WINDOWS { notes = take_headers(notes, mut body) }
     Reply.of(ok, notes, move body)

@@ -197,7 +197,53 @@ priv fn send_own(folder: str, title: str, r: Request, most: u64, mut carry: Carr
     got
 }
 
+/// A request that is on its way, and what it said before its sign-in was added.
+pub linear struct Flight { wire: Wire, asked: Request }
+
+/// Sends a request before its turn, if nothing else has to happen first. If this gives nothing, it has to wait for its turn.
+/// The requests before it must not change any values.
+pub fn send_ahead(folder: str, title: str, r: Request, carry: Carry) -> Option<Flight> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock } {
+    if is_rpc(r.url) || !rules_in(r.headers).is_empty() || has_scripts(folder, title, r) { return .None }
+    let c = carry.clone()
+    c.start()
+    let asked = Request {}
+    let .Ok((ready, .None)) = made_ready(folder, title, r, c, mut asked) else { return .None }
+    if is_rpc(ready.url) { return .None }
+    let .Ok(wire) = send_off(folder, ready, route_config(folder, ready)) else { return .None }
+    .Some(Flight { wire: move wire, asked })
+}
+
+/// Waits for the reply of a request that was sent ahead, and does the rest of `send_own`.
+pub fn Flight.land(move f: Flight, folder: str, r: Request, most: u64, mut carry: Carry) -> Result<Reply, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let Flight { wire, asked } = move f
+    carry.start()
+    let got = wait_for(move wire, most)
+    let none = Reply {}
+    let reply = if got is .Ok(reply) { reply } else { none }
+    if reply.status == 401 { expire_token(folder, asked) }
+    carry.judge(r.headers, asked.headers, reply)
+    got
+}
+
+pub fn Flight.drop(move f: Flight) needs { Keys, std.sys.Process } {
+    let Flight { wire, .. } = move f
+    Wire.drop(move wire)
+}
+
 priv fn send_filled(folder: str, title: str, r: Request, most: u64, carry: Carry, mut asked: Request) -> Result<Reply, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Random } {
+    let (ready, want) = made_ready(folder, title, r, carry, mut asked)?
+    if want is .Some(want) {
+        if sign_in_now(folder, want) is .Some(why) { return .Err("Not sent. $why") }
+        ready = signed(folder, asked, now_s()).0
+    }
+    if sign_in_of(ready.headers).0 == .OAuth { return .Err("Not sent. The sign-in gave no token that can be used.") }
+    let got = deliver(folder, ready, route_config(folder, ready), most, carry.exe)
+    if got is .Ok(reply) && reply.status == 401 { expire_token(folder, asked) }
+    got
+}
+
+/// The request with its values and its sign-in, or the sign-in that it needs first.
+priv fn made_ready(folder: str, title: str, r: Request, carry: Carry, mut asked: Request) -> Result<(Request, Option<Wanted>), str> needs { std.sys.Fs, std.sys.Random, std.sys.Clock } {
     let env = carry.env.clone()
     let (full, missing) = filled_with(folder, title, env, carry.all_vals(), r)
     asked = full.clone()
@@ -205,26 +251,28 @@ priv fn send_filled(folder: str, title: str, r: Request, most: u64, carry: Carry
     if full.lost_file() is .Some(why) { return .Err("Not sent. $why") }
     let full = full.made()
     asked = full.clone()
-    let (ready, want) = signed(folder, full, now_s())
-    if want is .Some(want) {
-        if sign_in_now(folder, want) is .Some(why) { return .Err("Not sent. $why") }
-        ready = signed(folder, full, now_s()).0
-    }
-    if sign_in_of(ready.headers).0 == .OAuth { return .Err("Not sent. The sign-in gave no token that can be used.") }
-    let got = deliver(folder, ready, route_config(folder, ready), most, carry.exe)
-    if got is .Ok(reply) && reply.status == 401 { expire_token(folder, full) }
-    got
+    .Ok(signed(folder, full, now_s()))
 }
 
 /// Sends a request and waits for the reply, but not longer than `most` milliseconds.
 priv fn deliver(folder: str, r: Request, way: Result<str, str>, most: u64, exe: Option<str>) -> Result<Reply, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     if is_socket(r.url) { return .Err("This is a WebSocket. Only the user can open it, in Transfuse's window.") }
     if is_rpc(r.url) { return if exe is .Some(exe) { call_rpc(folder, r, most, exe) } else { .Err("This is a gRPC call, which can't be made here.") } }
+    match send_off(folder, r, way) { .Ok(w) => wait_for(move w, most), .Err(why) => .Err(why) }
+}
+
+/// Starts a web request.
+priv fn send_off(folder: str, r: Request, way: Result<str, str>) -> Result<Wire, str> needs { Keys, std.sys.Fs, std.sys.Process } {
     if r.body.len() > 9_000_000 { return .Err("The body is too large. It can be up to 9 MB.") }
     let way = match way { .Ok(text) => with_key(text)?, .Err(why) => return .Err(why.clone()) }
     let started: Option<Wire> = try Wire.start_with(r, way)
     let .Some(w) = move started else { return .Err("Could not start curl") }
     count_sent(folder)
+    .Ok(move w)
+}
+
+/// Waits for the reply, but not longer than `most` milliseconds.
+priv fn wait_for(move w: Wire, most: u64) -> Result<Reply, str> needs { Keys, std.sys.Process, std.sys.Clock } {
     let end = now_ms() + most
     while !w.pump() {
         if now_ms() > end {
@@ -234,7 +282,7 @@ priv fn deliver(folder: str, r: Request, way: Result<str, str>, most: u64, exe: 
             if some is .Some(r) { return .Ok(r) }
             return .Err("There was no complete reply within ${most / 1000} seconds.")
         }
-        std.sys.Clock.sleep(std.time.millis(5))
+        w.wait(5)
     }
     let got = Wire.finish(move w)
     got.decode()

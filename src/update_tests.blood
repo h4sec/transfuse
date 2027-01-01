@@ -19,7 +19,7 @@ test "it looks once a day, and says when a week and four weeks are new" {
 }
 
 test "it explains itself first, and looks only after that" {
-    provide { std.sys.Host } {
+    provide { transfuse.Keys, std.sys.Host } {
         if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
         let dir = std.path.join(std.sys.Env.var("RUNNER_TEMP") ?? std.sys.Env.var("TMPDIR") ?? "/tmp", "transfuse-updates")
         let _ = try std.sys.Fs.remove(std.path.join(dir, ".updates"))
@@ -86,7 +86,7 @@ test "it explains itself first, and looks only after that" {
 }
 
 test "Check now says how it went, and tells the server nothing" {
-    provide { std.sys.Host } {
+    provide { transfuse.Keys, std.sys.Host } {
         if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
         let dir = std.path.join(std.sys.Env.var("RUNNER_TEMP") ?? std.sys.Env.var("TMPDIR") ?? "/tmp", "transfuse-check-now")
         let asked: Option<transfuse.Wire> = .None
@@ -175,7 +175,7 @@ test "it only replaces what it can, and says so on the button" {
 }
 
 test "it gets the new version when asked, and only keeps the right one" {
-    provide { std.sys.Host } {
+    provide { transfuse.Keys, std.sys.Host } {
         if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
         let dir = std.path.join(std.sys.Env.var("RUNNER_TEMP") ?? std.sys.Env.var("TMPDIR") ?? "/tmp", "transfuse-get")
         let wire: Option<transfuse.Wire> = .None

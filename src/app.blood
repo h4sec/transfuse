@@ -3205,7 +3205,7 @@ priv fn keep_picker(mut all: Option<transfuse.Picker>, move p: transfuse.Picker)
     if std.mem.replace(mut all, .Some(move p)) is .Some(old) { transfuse.Picker.drop(move old) }
 }
 
-priv fn keep(mut wire: Option<transfuse.Wire>, move w: transfuse.Wire) needs { std.sys.Process } {
+priv fn keep(mut wire: Option<transfuse.Wire>, move w: transfuse.Wire) needs { transfuse.Keys, std.sys.Process } {
     if std.mem.replace(mut wire, .Some(move w)) is .Some(old) { transfuse.Wire.drop(move old) }
 }
 
@@ -3397,14 +3397,14 @@ fn exchange(mut s: App, mut wire: Option<transfuse.Wire>, mut sign: Option<trans
 /// How long to wait before trying again. The day of the last check says whether there is anything to do.
 priv const LOOK_AGAIN_MS: u64 = 3_600_000
 
-priv fn ask_version(s: App, url: str) -> Option<transfuse.Wire> needs { std.sys.Fs, std.sys.Process } {
+priv fn ask_version(s: App, url: str) -> Option<transfuse.Wire> needs { transfuse.Keys, std.sys.Fs, std.sys.Process } {
     let .Ok(way) = transfuse.proxy_config(s.folder) else { return .None }
     let sent: Option<transfuse.Wire> = try transfuse.Wire.start_with(transfuse.Request { url: url.clone() }, way)
     move sent
 }
 
 /// Looks for a new version, at most once a day. Says whether there is one to show.
-fn look(mut s: App, mut asked: Option<transfuse.Wire>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+fn look(mut s: App, mut asked: Option<transfuse.Wire>) -> bool needs { transfuse.Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     if s.get_new && !s.updates_itself() { s.get_new = false; let _ = transfuse.open_page(transfuse.RELEASES) }
     let today = transfuse.now_s() / 86_400
     if std.mem.replace(mut asked, .None) is .Some(w) {
@@ -3453,7 +3453,7 @@ fn App.updates_itself(s: App) -> bool { !(s.place.way is .Page || s.place.way is
 
 fn App.is_getting(s: App) -> bool { !(s.getting is .None || s.getting is .Failed) }
 
-priv fn ask_github(s: App, file: str) -> Option<transfuse.Wire> needs { std.sys.Fs, std.sys.Process } {
+priv fn ask_github(s: App, file: str) -> Option<transfuse.Wire> needs { transfuse.Keys, std.sys.Fs, std.sys.Process } {
     let .Ok(way) = transfuse.proxy_config(s.folder) else { return .None }
     let url = "${s.files_url}/v${s.newer}/$file"
     // A redirect must not lead to a server that anyone on the way can answer for.
@@ -3463,7 +3463,7 @@ priv fn ask_github(s: App, file: str) -> Option<transfuse.Wire> needs { std.sys.
 }
 
 /// Gets the new version and keeps it in `dir`. Says whether there is something new to show.
-fn fetch_new(mut s: App, mut wire: Option<transfuse.Wire>, dir: str) -> bool needs { std.sys.Fs, std.sys.Process } {
+fn fetch_new(mut s: App, mut wire: Option<transfuse.Wire>, dir: str) -> bool needs { transfuse.Keys, std.sys.Fs, std.sys.Process } {
     if s.get_new && s.updates_itself() {
         s.get_new = false
         if s.is_getting() { return false }

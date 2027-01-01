@@ -35,7 +35,7 @@ test "headers in front of a body are moved" {
 
 /// Needs curl, but no network.
 test "a request that can't connect says why" {
-    provide { std.sys.SystemProcess } {
+    provide { Keys, std.sys.SystemProcess } {
         let w = Wire.start(Request { url: "http://127.0.0.1:1" })?
         while !w.pump() {}
         let r = Wire.finish(move w)
