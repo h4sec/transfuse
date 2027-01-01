@@ -14,8 +14,10 @@ shot() { screencapture -x "$out-$1.png"; }
 fail() { shot failed; ls -1 "$box" || true; echo "FAILED: $1"; exit 1; }
 click() { hand click $((left + $1)) $((top + $2)); sleep .5; }
 key() { hand key "$@"; sleep .4; }
-A=0 C=8 G=5 Q=12 V=9 RETURN=36 ESCAPE=53 END=119
+A=0 C=8 G=5 Q=12 V=9 RETURN=36 ESCAPE=53 END=119 DELETE=51
 paste() { printf %s "$1" | pbcopy; key $V cmd; }
+# Types in Search, so that what comes first in the list doesn't depend on its order. Nothing shows the whole list again.
+look() { click 70 95; key $A cmd; key $DELETE; [ -z "$1" ] || paste "$1"; }
 # What the reply pane holds, by way of the clipboard.
 reply() { click 900 400; key $A cmd; key $C cmd; pbpaste; }
 # Goes to a path in the open dialog, and accepts it. $2 names the pictures. With $3, the path is pasted.
@@ -73,7 +75,7 @@ pick "$here/collection.json" import
 [ -f "$box/Shop/Users/Add.http" ] && [ -f "$box/Shop/Teapot.http" ] || fail 'importing'
 pick "$here/bruno/opencollection.yml" bruno pasted
 grep -q 'GET {{host}}/ping' "$box/Ward/Ping.http" && grep -q 'token=abc' "$box/.Local.secrets" && ! grep -q abc "$box/Local.env" || fail 'importing from Bruno'
-click 100 250; click 700 66; key $RETURN; sleep 2   # Ping, in the Ward folder
+look Ward/; click 100 163; look ''; click 700 66; key $RETURN; sleep 2   # Ping, in the Ward folder
 shot bruno-sent
 got=$(reply)
 echo "$got" | grep -q '/ping' && echo "$got" | grep -q 'Bearer abc' || fail 'filling in the environment'
