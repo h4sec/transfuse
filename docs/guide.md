@@ -1118,8 +1118,7 @@ To build for Windows and Linux, run the Platforms workflow on GitHub and downloa
 
 1. Change the version in `package.blood`, `src/mcp.blood`, `src/net.blood`, `src/update.blood` and `tools/bundle.sh`. In `src/update_tests.blood`, use the version after it.
 2. In `CHANGELOG.md`, start each new entry with the version, such as `**0.24.0:**`.
-3. Push this to `main`. Then push the tag: `git tag v0.24.0 && git push origin v0.24.0`.
-4. Wait for the [Release workflow](../.github/workflows/release.yml). It stops if a version is wrong, or if a test fails on Linux, Windows or a Mac. It also signs both Mac apps, has Apple check them, and tests the signed apps. Look at the pictures it keeps.
-5. Open the draft on the Releases page, edit its text, and publish it.
+3. Push this to `main`. Run the workflow by hand first if you want to look at the result before anybody else can. Then push the tag: `git tag v0.24.0 && git push origin v0.24.0`.
+4. Wait for the [Release workflow](../.github/workflows/release.yml). It stops if a version is wrong, or if a test fails on Linux, Windows or a Mac. It also signs both Mac apps, has Apple check them, and tests the signed apps. When every job has passed, it publishes the release, and the app offers the update to everybody.
 
-Nobody sees the release before step 5. If a job fails by chance, choose Re-run failed jobs. To try the workflow without a draft, run it by hand on GitHub, from `main`. The certificate for signing ends on 31 January 2028, so make a new one before that. The text about the downloads is in [tools/release.md](../tools/release.md).
+Nothing is published if a job fails. If it failed by chance, choose Re-run failed jobs. To try the workflow without publishing, run it by hand on GitHub, from `main`. The certificate for signing ends on 31 January 2028, so make a new one before that. The text about the downloads is in [tools/release.md](../tools/release.md).

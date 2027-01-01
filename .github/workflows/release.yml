@@ -1,5 +1,5 @@
-# Builds and tests a version, and makes a draft of its release. A person publishes the draft.
-# It starts with a tag such as v0.24.0. Run it by hand to try everything without a draft.
+# Builds and tests a version, and publishes its release when every job has passed.
+# It starts with a tag such as v0.24.0. Run it by hand to try everything without publishing.
 name: Release
 on:
   push:
@@ -220,7 +220,7 @@ jobs:
           name: mac-signed-pictures-${{ matrix.chip }}
           path: build/*.png
 
-  draft:
+  publish:
     needs: [use-signed-mac, update]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -235,15 +235,17 @@ jobs:
         with:
           name: notes
           path: notes
-      - name: Make the draft
+      - name: Publish
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # A second try puts its files in the draft of the first one. A published release stays as it is.
+          # It stays a draft until it has all its files. A second try uses the draft of the first one.
+          # A published release stays as it is.
           case "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft 2>/dev/null)" in
             true) gh release upload "$GITHUB_REF_NAME" files/* --clobber ;;
             false) echo "$GITHUB_REF_NAME is published already"; exit 1 ;;
             *) gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Transfuse ${GITHUB_REF_NAME#v}" --notes-file notes/notes.md ;;
           esac
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
