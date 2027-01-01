@@ -7,7 +7,10 @@ priv const PROXY: str = ".proxy"
 pub fn proxy_in(folder: str) -> str needs { std.sys.Fs } { (read_text(std.path.join(folder, PROXY)) ?? "").trim().clone() }
 
 /// Says whether that worked.
-pub fn keep_proxy(folder: str, text: str) -> bool needs { std.sys.Fs } { keep_private(std.path.join(folder, PROXY), "${text.trim()}\n") }
+pub fn keep_proxy(folder: str, text: str) -> bool needs { std.sys.Fs } {
+    let _ = keep_ignored(folder)
+    keep_private(std.path.join(folder, PROXY), "${text.trim()}\n")
+}
 
 /// Why an address can't be a proxy, or nothing if it can. An empty one means that there is no proxy.
 pub fn proxy_trouble(text: str) -> Option<str> { if proxy_settings(text) is .Err(why) { .Some(why) } else { .None } }

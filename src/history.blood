@@ -44,6 +44,8 @@ pub fn add_past(folder: str, mut list: Vec<Sent>, p: Sent) needs { std.sys.Fs } 
     if (read_text(path) ?? "").trim() == "off" { return }
     list.push(p.clone())
     trim_past(mut list)
+    // This comes first, so git never sees a token in it.
+    let _ = keep_ignored(folder)
     if !(std.sys.Fs.exists(path) catch { _ => false }) { write_past(folder, list); return }
     let fd: Option<std.os.Fd> = try std.sys.Fs.open(path, .Append)
     let .Some(fd) = move fd else { return }

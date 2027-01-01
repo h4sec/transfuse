@@ -52,6 +52,7 @@ pub fn cookie_config(folder: str, r: Request) -> str needs { std.sys.Fs } {
     if cookies_in(folder) is .None || path.contains("=") { return "" }
     // Curl would send both. The one that was typed is what the user wants.
     for (name, _) in r.header_pairs() { if same_name(name, "cookie") { return "" } }
+    let _ = keep_ignored(folder)
     // Curl keeps who can read the file, but would let everybody read a new one.
     if !(std.sys.Fs.exists(path) catch { _ => false }) { let _ = keep_private(path, "") }
     let out = ""

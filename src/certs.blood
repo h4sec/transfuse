@@ -23,6 +23,7 @@ pub fn certs_in(folder: str) -> Vec<Cert> needs { std.sys.Fs } {
 pub fn keep_certs(folder: str, list: Vec<Cert>) -> bool needs { std.sys.Fs } {
     let text = ""
     for c in list { text.push("${std.json.encode(c)}\n") }
+    let _ = keep_ignored(folder)
     keep_private(std.path.join(folder, CERTS), text)
 }
 

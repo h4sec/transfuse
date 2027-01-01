@@ -21,6 +21,7 @@ pub fn keep_folder(home: str, from_: str, to: str) -> bool needs { std.sys.Fs } 
     let fresh = true
     for name in ALONG { if read_text(std.path.join(to, name)) is .Some(_) { fresh = false } }
     if fresh {
+        let _ = keep_ignored(to)
         for name in ALONG {
             if read_text(std.path.join(from_, name)) is .Some(text) && !keep_private(std.path.join(to, name), text) { return false }
         }
@@ -52,7 +53,10 @@ pub fn last_in(folder: str) -> str needs { std.sys.Fs } { (read_text(std.path.jo
 pub fn keep_last(folder: str, name: str) needs { std.sys.Fs } { let _ = try replace_file(std.path.join(folder, LAST), "$name\n") }
 
 pub fn new_headers_in(folder: str) -> str needs { std.sys.Fs } { (read_text(std.path.join(folder, HEADERS)) ?? "").trim().clone() }
-pub fn keep_new_headers(folder: str, text: str) -> bool needs { std.sys.Fs } { keep_private(std.path.join(folder, HEADERS), "$text\n") }
+pub fn keep_new_headers(folder: str, text: str) -> bool needs { std.sys.Fs } {
+    let _ = keep_ignored(folder)
+    keep_private(std.path.join(folder, HEADERS), "$text\n")
+}
 
 /// The headers of a request that others can start with, without its notes, such as checks.
 pub fn plain_headers(text: str) -> str {
