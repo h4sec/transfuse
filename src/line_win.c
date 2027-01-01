@@ -22,7 +22,7 @@ typedef struct Job {
     Text out, notes, headers, body;
     wchar_t *url, method[32];
     size_t head;
-    bool has_body, follow, report, insecure, only_head, only_https, over, well, stop, late, gone;
+    bool has_body, no_type, follow, report, insecure, only_head, only_https, over, well, stop, late, gone;
     DWORD trouble;
     unsigned long long limit, since, found, linked, sent;
 } Job;
@@ -373,7 +373,9 @@ static bool set(Job *j, const char *k, char *v, size_t n) {
     if (is(k, "header")) {
         if (!plain(v)) return false;
         char *colon = strchr(v, ':');
-        // Curl takes out its own header for `Name:`, and sends an empty one for `Name;`.
+        // `Name:` keeps curl from adding that header. WinHTTP never adds these two.
+        if (is(v, "Expect:")) return true;
+        if (is(v, "Content-Type:")) { j->no_type = true; return true; }
         if (!colon || !colon[1 + strspn(colon + 1, " ")] || starts(v, "Host:") || starts(v, "Content-Length:") || starts(v, "Transfer-Encoding:") || starts(v, "Accept-Encoding:") || starts(v, "Connection:") || starts(v, "Expect:")) return false;
         if (starts(v, "User-Agent:")) without(&j->headers, "User-Agent:");
         return add(&j->headers, v, n) && add(&j->headers, "\r\n", 2);
@@ -420,7 +422,7 @@ static bool read_settings(Job *j, char *at) {
     }
     if (!j->url) return false;
     if (!j->method[0]) wcscpy(j->method, L"GET");
-    if (j->has_body && !has(&j->headers, "Content-Type:")) add(&j->headers, "Content-Type: application/x-www-form-urlencoded\r\n", 49);
+    if (j->has_body && !j->no_type && !has(&j->headers, "Content-Type:")) add(&j->headers, "Content-Type: application/x-www-form-urlencoded\r\n", 49);
     if (!has(&j->headers, "Accept:")) add(&j->headers, "Accept: */*\r\n", 13);
     return true;
 }
