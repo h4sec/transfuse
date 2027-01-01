@@ -144,7 +144,7 @@ test "a real certificate that nobody trusts, a redirect that isn't followed, and
         let r = Request { url: "https://localhost:8766/x" }
         let bad = send(r)?
         assert bad.status == 0
-        assert low(bad.error).contains(if WINDOWS { "schannel" } else { "certificate" })
+        assert low(bad.error).contains("certificate")
         r.headers = INSECURE.clone()
         let good = send(r)?
         assert good.status == 200 && good.times.len() == 5 && good.times[2] > good.times[1]

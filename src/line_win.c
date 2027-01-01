@@ -95,6 +95,9 @@ static BOOL CALLBACK begin(INIT_ONCE *o, void *a, void **b) {
     if (!s) return TRUE;
     DWORD two = WINHTTP_PROTOCOL_FLAG_HTTP2, pack = WINHTTP_DECOMPRESSION_FLAG_ALL;
     WinHttpSetOption(s, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &two, sizeof two);
+    // `localhost` has two addresses, and many servers only answer on the second. Without this, that takes two seconds.
+    BOOL both = TRUE;
+    WinHttpSetOption(s, WINHTTP_OPTION_IPV6_FAST_FALLBACK, &both, sizeof both);
     if (!WinHttpSetOption(s, WINHTTP_OPTION_DECOMPRESSION, &pack, sizeof pack)) { WinHttpCloseHandle(s); return TRUE; }
     WinHttpSetStatusCallback(s, on_step, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, 0);
     session = s;
