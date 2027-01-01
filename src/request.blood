@@ -262,7 +262,7 @@ priv fn is_method(word: str) -> bool {
     false
 }
 
-priv fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
+fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
 
 /// A text with small letters, apart from the ones that aren't in ASCII.
 pub fn low(text: str) -> str {

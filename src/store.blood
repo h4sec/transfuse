@@ -142,7 +142,46 @@ pub fn clean_folder(dir: str) -> str {
 
 pub fn path_of(folder: str, name: str) -> str { std.path.join(folder, "$name.http") }
 
-pub fn order(mut list: Vec<Saved>) { list.sort_by({ a, b => std.text.cmp(a.name, b.name) }) }
+/// Sorts by name, one folder at a time: `Get 2` is before `Get 10`, and capitals don't matter.
+pub fn order(mut list: Vec<Saved>) { list.sort_by({ a, b => by_name(a.name, b.name).cmp(0) }) }
+
+/// Below 0 if `a` comes first, above 0 if `b` does. `Shop` and `shop` can be two folders on Linux, so what is in them isn't mixed.
+priv fn by_name(a: str, b: str) -> i64 {
+    let short = std.num.min(a.len(), b.len())
+    // Where they first differ, and where that folder or name starts.
+    let (n, i): (u64, u64) = (0, 0)
+    while n < short && a.byte(n) == b.byte(n) { n += 1; if a.byte(n - 1) == 47 { i = n } }
+    if n == short { return if a.len() == b.len() { 0 } else if a.len() < b.len() { -1 } else { 1 } }
+    let k = i
+    while true {
+        let (a_ends, b_ends) = (i == a.len() || a.byte(i) == 47, k == b.len() || b.byte(k) == 47)
+        if a_ends && b_ends { break }
+        if a_ends { return -1 }
+        if b_ends { return 1 }
+        if is_digit(a, i) && is_digit(b, k) {
+            while i < a.len() && a.byte(i) == 48 { i += 1 }
+            while k < b.len() && b.byte(k) == 48 { k += 1 }
+            // The longer number is the larger one. With the same length, the first other digit decides.
+            let way: i64 = 0
+            while is_digit(a, i) && is_digit(b, k) {
+                if way == 0 && a.byte(i) != b.byte(k) { way = if a.byte(i) < b.byte(k) { -1 } else { 1 } }
+                i += 1
+                k += 1
+            }
+            if is_digit(a, i) { return 1 }
+            if is_digit(b, k) { return -1 }
+            if way != 0 { return way }
+            continue
+        }
+        let (x, y) = (lower(a.byte(i)), lower(b.byte(k)))
+        if x != y { return if x < y { -1 } else { 1 } }
+        i += 1
+        k += 1
+    }
+    if a.byte(n) < b.byte(n) { -1 } else { 1 }
+}
+
+priv fn is_digit(text: str, i: u64) -> bool { i < text.len() && text.byte(i) >= 48 && text.byte(i) <= 57 }
 
 /// `want`, or `want 2` and so on if another request has that name. Mac file names ignore case.
 pub fn free_name(list: Vec<Saved>, want: str, own: Option<u64>) -> str {
