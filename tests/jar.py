@@ -46,6 +46,7 @@ for tls in (False, True):
     s = Server(("127.0.0.1", 0), Handler)
     if tls:
         c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        c.minimum_version = ssl.TLSVersion.TLSv1_2
         c.load_cert_chain(pem + ".crt", pem)
         s.socket = c.wrap_socket(s.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=s.serve_forever, daemon=True).start()
