@@ -79,6 +79,13 @@ test "real cookies are kept and sent back, also in a run, but not by AI tools" {
         finish(mut s)
         assert s.run.steps[0].status == 200 && s.run.steps[1].status == 200 && s.cookies == .Some(1)
         assert send_to(mut s, "127.0.0.1:8765/account") == 200 && send_to(mut s, "localhost:8765/account") == 401
+        // It also works over a connection that is still open, and with a cookie that a redirect sets.
+        assert transfuse.clear_cookies(dir, true)
+        let r = transfuse.Request { url: "127.0.0.1:8765/enter" }
+        let w = transfuse.Wire.start_with(r, transfuse.cookie_config(dir, r))?
+        assert w.id > 0
+        while !w.pump() {}
+        assert transfuse.Wire.finish(move w).status == 200 && transfuse.cookies_in(dir) == .Some(1)
         // Another start of the app still has them, and an AI tool doesn't.
         assert App.start(dir).cookies == .Some(1)
         let ask = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send_saved_request\",\"arguments\":{\"name\":\"R/2\"}}}"

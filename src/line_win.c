@@ -1,11 +1,12 @@
 // What src/line.c does on the other systems, with WinHTTP. It keeps connections open and has HTTP/2, which the curl of Windows lacks.
-// It only takes what it does in the same way as curl. For the rest, such as cookies, a proxy, client certificates and
+// It only takes what it does in the same way as curl. For the rest, such as a proxy, client certificates and
 // sign-ins like Digest, `transfuse_keys_send` gives 0, and src/net.blood starts curl.
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <wchar.h>
 #include <windows.h>
 #include <winhttp.h>
@@ -20,7 +21,7 @@ typedef struct Job {
     long long id;
     HINTERNET line, ask;
     Text out, notes, headers, body;
-    wchar_t *url, method[32];
+    wchar_t *url, *jar, method[32];
     size_t head;
     bool has_body, no_type, follow, report, insecure, only_head, only_https, over, well, stop, late, gone;
     DWORD trouble;
@@ -55,6 +56,8 @@ static bool add(Text *t, const char *from, size_t n) {
     t->at[t->n] = 0;
     return true;
 }
+
+#include "jar.h"
 
 static bool tell(Text *t, const char *from, size_t n) {
     AcquireSRWLockExclusive(&lock);
@@ -110,6 +113,7 @@ static void drop(Job *j) {
     free(j->headers.at);
     free(j->body.at);
     free(j->url);
+    free(j->jar);
     free(j);
 }
 
@@ -154,6 +158,36 @@ static void without(Text *t, const char *name) {
     if (to) { *to = 0; t->n = (size_t)(to - t->at); }
 }
 
+// Two requests must not write the cookies at the same time.
+static SRWLOCK jar_lock = SRWLOCK_INIT;
+
+// Reads the file with the cookies. Says false if they are off.
+static bool read_jar(const wchar_t *path, Text *jar) {
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    char some[16384];
+    DWORD n = 0;
+    bool ok = true;
+    while (ok && (ok = ReadFile(f, some, sizeof some, &n, NULL)) && n) ok = add(jar, some, n);
+    CloseHandle(f);
+    return ok && !(jar->n && starts(jar->at, "off") && jar->n == 3 + strspn(jar->at + 3, " \r\n"));
+}
+
+static void write_jar(const wchar_t *path, const Text *jar) {
+    size_t room = wcslen(path) + 30;
+    wchar_t *new = malloc(sizeof(wchar_t) * room);
+    if (!new) return;
+    swprintf(new, room, L"%ls.%lu.new", path, GetCurrentProcessId());
+    HANDLE f = CreateFileW(new, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    DWORD n = 0;
+    bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, jar->at, (DWORD)jar->n, &n, NULL) && n == jar->n, moved = false;
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+    // The app can be reading the old one.
+    for (int i = 0; ok && !moved && i < 20; i++) { if (!(moved = MoveFileExW(new, path, MOVEFILE_REPLACE_EXISTING))) Sleep(5); }
+    if (!moved) DeleteFileW(new);
+    free(new);
+}
+
 typedef struct { bool safe; wchar_t host[256]; INTERNET_PORT port; const wchar_t *path; } Place;
 
 static bool place_of(const wchar_t *url, Place *p) {
@@ -177,6 +211,36 @@ static bool place_of(const wchar_t *url, Place *p) {
         *colon = 0;
     }
     return p->host[0] != 0;
+}
+
+// The cookies aren't among `headers`, because a redirect can lead to a server that must not get them.
+static bool add_cookies(Job *j, HINTERNET ask, Bit host, Bit path, bool safe) {
+    Text jar = { 0 }, line = { 0 };
+    AcquireSRWLockExclusive(&jar_lock);
+    bool ok = read_jar(j->jar, &jar);
+    ReleaseSRWLockExclusive(&jar_lock);
+    if (ok && jar.n && add(&line, "Cookie: ", 8) && cookies_for(jar.at, host, path, safe, time(NULL), &line) && line.n > 8) {
+        wchar_t *all = wide(line.at);
+        ok = all && WinHttpAddRequestHeaders(ask, all, (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
+        free(all);
+    } else ok = true;
+    free(jar.at);
+    free(line.at);
+    return ok;
+}
+
+static void keep_cookies(Job *j, const char *headers, Bit host, Bit path, bool safe) {
+    Text jar = { 0 };
+    bool new = false;
+    Bit line;
+    if (!StrStrIA(headers, "\nSet-Cookie:")) return;
+    AcquireSRWLockExclusive(&jar_lock);
+    if (read_jar(j->jar, &jar)) {
+        while (next_line(&headers, &line)) { if (line.n > 11 && starts(line.at, "Set-Cookie:")) new = take_cookie(&jar, trim((Bit){ line.at + 11, line.n - 11 }), host, path, safe, time(NULL)) || new; }
+        if (new) write_jar(j->jar, &jar);
+    }
+    ReleaseSRWLockExclusive(&jar_lock);
+    free(jar.at);
 }
 
 // Sends one request and takes in its reply. Gives where a redirect leads to, which has to be freed.
@@ -216,9 +280,24 @@ static bool once_to(Job *j, long *status, wchar_t **to) {
         free(all);
         if (!ok) return false;
     }
+    char *host = j->jar ? narrow(p.host) : NULL, *asked = j->jar ? narrow(p.path) : NULL;
+    bool jar = host && asked;
+    Bit site = bit(jar ? host : ""), at = bit(jar ? asked : "");
+    if (site.n > 2 && *site.at == '[') { site.at++; site.n -= 2; }
+    if (jar && !add_cookies(j, ask, site, at, p.safe)) { free(host); free(asked); return false; }
     j->sent = j->found = j->linked = 0;
-    if (!WinHttpSendRequest(ask, WINHTTP_NO_ADDITIONAL_HEADERS, 0, j->has_body && j->body.n ? j->body.at : WINHTTP_NO_REQUEST_DATA, j->has_body ? (DWORD)j->body.n : 0, j->has_body ? (DWORD)j->body.n : 0, me)) return false;
-    if (!WinHttpReceiveResponse(ask, NULL)) return false;
+    bool came = WinHttpSendRequest(ask, WINHTTP_NO_ADDITIONAL_HEADERS, 0, j->has_body && j->body.n ? j->body.at : WINHTTP_NO_REQUEST_DATA, j->has_body ? (DWORD)j->body.n : 0, j->has_body ? (DWORD)j->body.n : 0, me) && WinHttpReceiveResponse(ask, NULL);
+    DWORD why = GetLastError();
+    if (came && jar) {
+        wchar_t *got = headers_of(ask, WINHTTP_QUERY_RAW_HEADERS_CRLF);
+        char *text = got ? narrow(got) : NULL;
+        if (text) keep_cookies(j, text, site, at, p.safe);
+        free(got);
+        free(text);
+    }
+    free(host);
+    free(asked);
+    if (!came) { SetLastError(why); return false; }
 
     DWORD code = 0, n = sizeof code, used = 0, used_n = sizeof used;
     WinHttpQueryHeaders(ask, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
@@ -228,7 +307,7 @@ static bool once_to(Job *j, long *status, wchar_t **to) {
     if (j->report) {
         // Windows doesn't tell the first line, and leaves out the headers that it adds last.
         wchar_t *sent = headers_of(ask, WINHTTP_QUERY_RAW_HEADERS_CRLF | WINHTTP_QUERY_FLAG_REQUEST_HEADERS);
-        char *text = sent ? narrow(sent) : NULL, *method = narrow(j->method), *where = narrow(p.path), *host = narrow(p.host);
+        char *text = sent ? narrow(sent) : NULL, *method = narrow(j->method), *where = narrow(p.path), *name = narrow(p.host);
         char top[64];
         tell(&j->notes, "> ", 2);
         tell(&j->notes, method, strlen(method));
@@ -236,7 +315,7 @@ static bool once_to(Job *j, long *status, wchar_t **to) {
         tell(&j->notes, where, strcspn(where, "#"));
         snprintf(top, sizeof top, " %s\n> Host: ", two ? two : "HTTP/1.1");
         tell(&j->notes, top, strlen(top));
-        tell(&j->notes, host, strlen(host));
+        tell(&j->notes, name, strlen(name));
         if (p.port != (p.safe ? 443 : 80)) { snprintf(top, sizeof top, ":%u", p.port); tell(&j->notes, top, strlen(top)); }
         tell(&j->notes, "\n", 1);
         for (char *at = text; at && *at;) {
@@ -251,7 +330,7 @@ static bool once_to(Job *j, long *status, wchar_t **to) {
         free(text);
         free(method);
         free(where);
-        free(host);
+        free(name);
     }
     // The headers go in front of the body, as with curl on Windows.
     wchar_t *got = headers_of(ask, WINHTTP_QUERY_RAW_HEADERS_CRLF);
@@ -386,6 +465,8 @@ static bool set(Job *j, const char *k, char *v, size_t n) {
     if (is(k, "request")) { if (n > 30 || !plain(v)) return false; swprintf(j->method, 32, L"%hs", v); return true; }
     if (is(k, "head")) { j->only_head = true; wcscpy(j->method, L"HEAD"); return true; }
     if (is(k, "data-raw")) { j->has_body = true; if (!j->method[0]) wcscpy(j->method, L"POST"); return add(&j->body, v, n); }
+    // Both are the same file. See `cookie_config`.
+    if (is(k, "cookie") || is(k, "cookie-jar")) { free(j->jar); return (j->jar = wide(v)) != NULL; }
     if (is(k, "location")) { j->follow = true; return true; }
     if (is(k, "no-location")) { j->follow = false; return true; }
     if (is(k, "verbose")) { j->report = true; return true; }

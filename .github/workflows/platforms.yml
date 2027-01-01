@@ -92,6 +92,8 @@ jobs:
           mkdir -p build
           CC=/usr/lib/llvm-19/bin/clang sh tools/engine.sh build/transfuse-scripts
           python3 tests/scripts.py build/transfuse-scripts
+          # The cookies of Windows, compared with curl.
+          python3 tests/jar.py /usr/lib/llvm-19/bin/clang 200
           TRANSFUSE_LIVE=1 TRANSFUSE_WSS=1 TRANSFUSE_GRPC="$PWD/tests/grpc" blood test
       - name: Make it an old app
         if: matrix.part == 'old'

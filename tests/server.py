@@ -203,6 +203,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, out, extra["Location"] = 302, b"", "https://localhost:8766/there"
         elif self.path == "/login":
             extra["Set-Cookie"] = "sid=c1; Path=/; HttpOnly"
+        elif self.path == "/enter":
+            status, out, extra["Location"], extra["Set-Cookie"] = 302, b"", "/account", "sid=c1; Path=/"
         elif self.path == "/account":
             status = 200 if "sid=c1" in (self.headers.get("Cookie") or "") else 401
         elif self.path == "/digest":
