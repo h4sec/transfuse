@@ -6,7 +6,7 @@ pub enum Which { Query, Headers, Body, Auth, Vars, Reply, Pinned, Diff, ReplyHea
 
 /// The lists that open under a button.
 @derive(Copy, Eq)
-pub enum Pick { Method, Env, Scope, Auth, Grant, Shape, Op, Call, More, FolderAuth, FolderGrant, List }
+pub enum Pick { Method, Env, Scope, Auth, Grant, Shape, Op, Call, More, FolderAuth, FolderGrant, List, Sort }
 
 /// A line between two parts of the window: after the list, or after the request.
 @derive(Copy, Eq)
@@ -115,6 +115,9 @@ pub enum Msg {
     Runner
     RunTick(Option<u64>)
     RunDrag { from_: u64, to: u64, end: bool }
+    /// A line of the list is dragged this many lines down.
+    Drag { from_: u64, by: f32, end: bool }
+    DragStop
     RunLast(u64)
     RunTimes(str)
     RunDelay(str)
@@ -343,6 +346,9 @@ pub struct App {
     unfolded: Vec<str> = []
     /// The folders at the top of the list. One that isn't there now isn't shown. In `unfolded`, a `/` comes before them and what is in them.
     bookmarks: Vec<str> = []
+    order: transfuse.Order = transfuse.Order {}
+    /// The line of the list that is being dragged, and the one whose place it gets.
+    dragged: Option<(u64, u64)> = .None
     find: str = ""
     /// The environments, and the one in use.
     envs: Vec<str> = []
@@ -594,6 +600,7 @@ pub fn App.start(folder: str) -> App needs { std.sys.Fs } {
         .Err(_) => s.trouble = "Could not read $folder"
     }
     s.bookmarks = transfuse.bookmarks_in(folder)
+    s.order = transfuse.order_in(folder)
     s.drafts = transfuse.drafts_in(folder)
     s.envs = transfuse.envs_in(folder)
     s.env = transfuse.chosen_env(folder)
@@ -889,7 +896,8 @@ priv fn App.write(mut s: App, aside: bool) -> bool needs { std.sys.Fs } {
     if s.name.trim().is_empty() || s.name.ends_with("/") { s.name = name.clone() }
     let item = transfuse.Saved { name: name.clone(), request: move r }
     if s.open is .Some(i) { s.saved[i] = move item } else { s.saved.push(move item) }
-    transfuse.order(mut s.saved)
+    if !old.is_empty() && old != name { s.reorder(old, name) }
+    s.arrange()
     for i in 0..s.saved.len() { if s.saved[i].name == name { s.open = .Some(i) } }
     s.show_vars()
     true
@@ -919,6 +927,8 @@ pub fn App.look_again(mut s: App) needs { std.sys.Fs } {
     let list: Option<Vec<transfuse.Saved>> = try transfuse.load(s.folder)
     let .Some(list) = move list else { return }
     s.bookmarks = transfuse.bookmarks_in(s.folder)
+    s.order = transfuse.order_in(s.folder)
+    s.dragged = .None
     let held = s.unsaved()
     s.drafts = transfuse.drafts_in(s.folder)
     let was: Option<transfuse.Saved> = if s.open is .Some(i) { .Some(s.saved[i].clone()) } else { .None }
@@ -1147,6 +1157,7 @@ pub fn App.options(s: App, pick: Pick) -> (Vec<str>, u64) {
     let now: u64 = 0
     match pick {
         .Method => { for m in transfuse.METHODS { out.push(m.clone()) }; now = s.method }
+        .Sort => { out.push("By name"); out.push("My own order"); now = if s.order.manual { 1 } else { 0 } }
         .List => { out.push(ALL.clone()); for l in s.lists { if l == s.run.list { now = out.len() }; out.push(l.clone()) } }
         .Env => {
             out.push("No environment")
@@ -1590,7 +1601,7 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
         .Forget => { s.gone = .None; transfuse.forget_gone(s.folder) }
         .Duplicate => s.duplicate(mut cmds)
         .ToUrl => cmds.focus(url_id())
-        .ToFind => { cmds.focus(root_id().child("side").child("find")) }
+        .ToFind => { cmds.focus(root_id().child("side").child("seek").child("find")) }
         .OpenFirst => if s.on_past {
             let q = transfuse.low(s.find.trim())
             for k in 0..s.past.len() {
@@ -1684,6 +1695,7 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
                 s.sign_folder(kind, first_pairs(kind, pairs))
             }
             .FolderGrant => if s.about is .Some(x) { let pairs = transfuse.sign_in_of(x.sign).1; s.sign_folder(.OAuth, transfuse.with_value(pairs, "grant", transfuse.grant_name(i))) }
+            .Sort => s.sort_by_hand(i == 1)
             .More => {
                 let names = s.options(.More).0
                 if i >= names.len() { return }
@@ -1811,6 +1823,24 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
                 for k in 0..s.run.steps.len() { s.run.steps[k].on = all }
             }
         }
+        .Drag { from_, by, end } => {
+            let all = lines(s)
+            if !s.order.manual || from_ >= all.len() { s.dragged = .None; return }
+            let to = dragged_to(all, from_, by)
+            // A line that can be dragged gets no click of its own, so this is one if it never moved.
+            let still = s.dragged is .None && by == 0.0
+            if !end { if !still { s.dragged = .Some((from_, to)) }; return }
+            s.dragged = .None
+            if still { s.update(if all[from_].at is .Some(i) { .Open(i) } else { .Fold(all[from_].dir.clone()) }, mut cmds); return }
+            if from_ != to {
+                let o = s.order.clone()
+                o.put(s.saved, s.key_of(all[from_]), s.key_of(all[to]))
+                let open = s.open_name()
+                s.keep_order(o)
+                s.sort_again(open)
+            }
+        }
+        .DragStop => s.dragged = .None
         .RunDrag { from_, to, end } => if !s.run.on {
             s.run.drag = if end { .None } else { .Some((from_, to)) }
             if end && from_ != to { s.run.said = ""; s.run.shift(from_, to) }
@@ -2098,6 +2128,8 @@ priv fn App.note(mut s: App, note: str, on: bool, mut cmds: ui.Cmds<Msg>) {
 /// Reads the list again after something in the folder has moved, and opens `name`, or nothing if it isn't there.
 fn App.read_again(mut s: App, name: str) needs { std.sys.Fs } {
     match try transfuse.load(s.folder) { .Ok(list) => s.saved = move list, .Err(_) => { s.trouble = "Could not read ${s.folder}"; return } }
+    s.order = transfuse.order_in(s.folder)
+    s.dragged = .None
     s.drafts = transfuse.drafts_in(s.folder)
     s.open = .None
     s.shelf = []
@@ -2114,7 +2146,7 @@ priv fn App.duplicate(mut s: App, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } {
     let r = if s.unsaved() { s.request() } else { s.saved[i].request.clone() }
     if (try transfuse.save(s.folder, name, r)) is .Err(_) { s.trouble = "Could not save to ${s.folder}"; return }
     s.saved.push(transfuse.Saved { name: name.clone(), request: move r })
-    transfuse.order(mut s.saved)
+    s.arrange()
     for k in 0..s.saved.len() { if s.saved[k].name == name { s.unfold(name.clone()); s.open_saved(k); break } }
     // The name is what someone changes next.
     cmds.focus(root_id().child("main").child("top").child("title").child("name"))
@@ -2128,6 +2160,46 @@ priv fn App.busy(s: App) -> bool { s.sending || s.run.on || !s.mock.dir.is_empty
 
 priv fn App.keep_bookmarks(mut s: App, list: Vec<str>) needs { std.sys.Fs } {
     if transfuse.keep_bookmarks(s.folder, list) { s.bookmarks = list.clone() } else { s.trouble = "Could not save to ${s.folder}" }
+}
+
+priv fn App.keep_order(mut s: App, o: transfuse.Order) needs { std.sys.Fs } {
+    if transfuse.keep_order(s.folder, o) { s.order = o.clone() } else { s.trouble = "Could not save to ${s.folder}" }
+}
+
+/// Sorts the list after something in it has changed. In the user's own order, a new request gets a place.
+priv fn App.arrange(mut s: App) needs { std.sys.Fs } {
+    s.order.sort(mut s.saved)
+    if !s.order.manual { return }
+    let o = s.order.clone()
+    o.fill(s.saved)
+    if o != s.order { s.keep_order(o) }
+}
+
+/// A request, or a folder such as `Shop/`, has another name.
+priv fn App.reorder(mut s: App, what: str, to: str) needs { std.sys.Fs } {
+    let o = transfuse.order_in(s.folder)
+    let was = o.clone()
+    o.rename(what, to)
+    if o != was { s.keep_order(o) }
+}
+
+/// Sorts the list by name, or the way the user had it before.
+priv fn App.sort_by_hand(mut s: App, manual: bool) needs { std.sys.Fs } {
+    let o = transfuse.order_in(s.folder)
+    if o.manual == manual { return }
+    o.manual = manual
+    let open = s.open_name()
+    let list = s.saved.clone()
+    o.sort(mut list)
+    if manual { o.fill(list) }
+    s.keep_order(o)
+    s.sort_again(open)
+}
+
+/// `open` is the name of the open request.
+priv fn App.sort_again(mut s: App, open: str) {
+    s.order.sort(mut s.saved)
+    if s.open is .Some(_) { for i in 0..s.saved.len() { if s.saved[i].name == open { s.open = .Some(i) } } }
 }
 
 /// The folders after `from` became `to`.
@@ -2160,6 +2232,7 @@ priv fn App.rename_folder(mut s: App) needs { std.sys.Fs } {
     s.unfolded = moved(moved(s.unfolded, x.dir, to), "/${x.dir}", "/$to")
     let marks = moved(s.bookmarks, x.dir, to)
     if marks != s.bookmarks { s.keep_bookmarks(marks) }
+    s.reorder("${x.dir}/", "$to/")
     // The collection is still the same one.
     if !x.dir.contains("/") && !to.contains("/") {
         let may = transfuse.may_run(s.folder, x.dir)
@@ -2960,12 +3033,16 @@ priv fn App.take_update(mut s: App) needs { std.sys.Fs } {
 }
 
 /// Saves everything an import brought, and shows what came across. Its new folders start at `first`.
-priv fn App.take(mut s: App, got: transfuse.Imported, first: u64) needs { std.sys.Fs } {
+fn App.take(mut s: App, got: transfuse.Imported, first: u64) needs { std.sys.Fs } {
     s.imported = true
     let open = if s.open is .Some(i) { s.saved[i].name.clone() } else { "" }
+    // Also while the list is sorted by name, so the order of the collection is there for later.
+    let order = transfuse.order_in(s.folder)
+    order.fill(s.saved)
     let (count, notes) = transfuse.keep_import(s.folder, got, mut s.saved)
     if count < got.list.len() { s.trouble = "Could not save to ${s.folder}" }
-    transfuse.order(mut s.saved)
+    if count > 0 { order.fill(s.saved); s.keep_order(order) }
+    s.order.sort(mut s.saved)
     for i in 0..s.saved.len() { if s.saved[i].name == open { s.open = .Some(i) } }
     let folders = got.roots.len() - first
     // A collection with the same name could have been here before.

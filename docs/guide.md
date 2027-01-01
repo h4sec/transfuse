@@ -48,6 +48,17 @@ Click the three dots beside a folder to change it:
 
 Folders are real folders in `~/Transfuse`. You can also change them in Finder or your file manager, then open Transfuse again.
 
+### Put the list in your own order
+
+The list is sorted by name at first: `2` comes before `10`, and capitals don't matter. To use your own order:
+
+1. Click Sort beside Search, and choose My own order.
+2. Drag a request or a folder up or down. It stays in the folder it is in. To put it into another one, [rename it](#folders).
+
+A new request goes to the end of its folder. An imported collection has the order it had in Postman, Bruno or OpenAPI. Sort, By name goes back to names, and the app remembers your own order for later.
+
+[Run a folder](#run-a-folder), `transfuse run` and AI tools send requests in the order of the list. The order is in the file `~/Transfuse/.order`, with one request on each line, so you can share it with git.
+
 ## Save by hand
 
 At first, the app saves each change to a saved request by itself. To try something without changing the saved request, turn that off:
@@ -264,7 +275,7 @@ Each part has a smallest size. The app remembers the sizes in `~/Transfuse/.layo
 2. Click Run. Every request in the folder and its subfolders is sent, one after another, with the environment in use.
 3. Look at the list. A request failed if it got no reply, a status of 400 or higher, or a failed [check](#check-a-reply). Click one to open it.
 
-Requests are sent in the order of their names, folder by folder. This is also the order of the list: `2` comes before `10`, and capitals don't matter. To change the order, put numbers in front, such as `1 Sign in` and `2 List`, or drag them as in the [Runner](#choose-what-runs-and-in-what-order). A run really sends everything, so a `DELETE` in the folder deletes. To use a token from the first reply in the others, see [Use a value from a reply](#use-a-value-from-a-reply).
+Requests are sent in the order of the list. To change it, [put the list in your own order](#put-the-list-in-your-own-order), or use the [Runner](#choose-what-runs-and-in-what-order) for an order that is only for a run. A run really sends everything, so a `DELETE` in the folder deletes. To use a token from the first reply in the others, see [Use a value from a reply](#use-a-value-from-a-reply).
 
 To also check what is in the replies, add [checks](#check-a-reply), or let an [AI tool](#use-it-from-ai-tools) run the folder and judge them.
 
@@ -612,7 +623,7 @@ FAIL  404  GET  Shop/2 List  41 ms
 
 ### In an order of your own
 
-A folder is sent in the order of its names. For another order, or for requests from more than one folder, use a list. Save one in the [Runner](#choose-what-runs-and-in-what-order), or write it yourself:
+A folder is sent in the [order of the list](#put-the-list-in-your-own-order). For another order, or for requests from more than one folder, use a list. Save one in the [Runner](#choose-what-runs-and-in-what-order), or write it yourself:
 
 1. Make a text file in `~/Transfuse`, or in the folder you use with `--dir`. Its name ends in `.run`, such as `Smoke.run`.
 2. Write the name of one request on each line, as the app shows it. A line that starts with `#` is a comment.

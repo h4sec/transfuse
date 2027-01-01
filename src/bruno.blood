@@ -170,8 +170,23 @@ priv fn merged(far: Vec<Pair>, near: Vec<Pair>) -> Vec<Pair> {
     out
 }
 
+/// What is in a folder, in the order Bruno shows it: folders first, and each kind by its number. What has none comes after, as it was.
+priv fn in_turn(items: Vec<std.json.Value>) -> Vec<std.json.Value> {
+    let turns: Vec<(u64, u64)> = []
+    for i in 0..items.len() {
+        let info = member(node_of(items[i]), "info")
+        let n: Option<u64> = try std.num.parse_u64(text_of(info, "seq"))
+        let folder = items[i].get_view("items") is .Some(_) || text_of(info, "type") == "folder"
+        turns.push(((if folder { 0 } else { 1_000_000 }) + std.num.min(n ?? 999_999, 999_999), i))
+    }
+    turns.sort()
+    let out: Vec<std.json.Value> = []
+    for (_, i) in turns { out.push(items[i].clone()) }
+    out
+}
+
 priv fn walk_bruno(at: std.json.Value, around: Level, mut out: Imported) {
-    for item in list_of(at, "items") {
+    for item in in_turn(list_of(at, "items")) {
         let node = node_of(item)
         let info = member(node, "info")
         let kind = text_of(info, "type")

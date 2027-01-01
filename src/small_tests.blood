@@ -2,7 +2,7 @@
 namespace transfuse.app
 
 /// Chooses something in a menu by its words.
-priv fn Rig.pick(mut r: Rig, pick: Pick, what: str) needs { std.sys.Fs } {
+fn Rig.pick(mut r: Rig, pick: Pick, what: str) needs { std.sys.Fs } {
     tell(mut r.s, .Menu(pick))
     r.w.invalidate()
     r.frame()
@@ -15,7 +15,7 @@ priv fn Rig.pick(mut r: Rig, pick: Pick, what: str) needs { std.sys.Fs } {
     assert what == "one of the options"
 }
 
-priv fn Rig.redraw(mut r: Rig) { r.w.invalidate(); r.frame() }
+fn Rig.redraw(mut r: Rig) { r.w.invalidate(); r.frame() }
 
 priv fn answer_part() -> ui.Id { root_id().child("main").child("panes").child("answer") }
 
@@ -300,7 +300,7 @@ test "the keys go through the list, to its search and to the address" {
         r.does(.Key { key: .Char { ch: 'j' }, mods: ui.Mods { cmd: true, shift: true } })
         assert r.s.name == seen[2] && r.s.unfolded == ["Shop"]
         // Return opens the first one that a search finds.
-        r.does(.Focus { id: root_id().child("side").child("find") })
+        r.does(.Focus { id: root_id().child("side").child("seek").child("find") })
         r.type_text("b.te")
         r.does(.Key { key: .Enter })
         assert r.s.name == "B"

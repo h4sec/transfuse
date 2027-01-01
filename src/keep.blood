@@ -9,7 +9,7 @@ pub struct Kept { name: str, data: Vec<u8> }
 /// It is in every backup, so another zip isn't taken for one.
 priv const MARK: str = "transfuse-backup.txt"
 /// Tokens and cookies stay out: they are secrets that a new sign-in brings back.
-priv const SETTINGS: [str; 8] = [".theme", ".view", ".headers", ".proxy", ".certificates", ".environment", ".history", ".bookmarks"]
+priv const SETTINGS: [str; 9] = [".theme", ".view", ".headers", ".proxy", ".certificates", ".environment", ".history", ".bookmarks", ".order"]
 
 /// Whether a file belongs in a backup. A name from a zip can't lead out of the folder either.
 priv fn belongs(name: str) -> bool {

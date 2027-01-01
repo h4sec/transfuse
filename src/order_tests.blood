@@ -1,0 +1,79 @@
+namespace transfuse
+
+priv fn listed_as(names: Vec<str>) -> Vec<Saved> {
+    let out: Vec<Saved> = []
+    for n in names { out.push(Saved { name: n.clone(), request: Request {} }) }
+    out
+}
+
+priv fn names_in_turn(list: Vec<Saved>) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in list { out.push(s.name.clone()) }
+    out
+}
+
+test "an order of your own keeps folders together, and new requests come last" {
+    let o = Order { manual: true, names: ["z", "B/2", "A/x/1", "B/1", "gone", "A/y", "Shop", "Shop/q"] }
+    let list = listed_as(["new 10", "A/y", "B/1", "A/new", "Shop/q", "z", "new 2", "B/2", "Shop", "A/x/1"])
+    o.sort(mut list)
+    let want = ["z", "B/2", "B/1", "A/x/1", "A/y", "A/new", "Shop", "Shop/q", "new 2", "new 10"]
+    assert names_in_turn(list) == want
+    o.fill(list)
+    assert o.names.len() == 10 && !o.names.contains("gone")
+    o.sort(mut list)
+    assert names_in_turn(list) == want
+    o.manual = false
+    o.sort(mut list)
+    assert names_in_turn(list)[0] == "A/new"
+}
+
+test "requests and folders can be put in another place and renamed" {
+    let list = listed_as(["a", "F/1", "F/2", "b", "G/1", "c"])
+    for (what, there, want) in [
+        ("a", "b", "F/1 F/2 b a G/1 c"), ("a", "F/", "F/1 F/2 a b G/1 c"), ("c", "F/", "a c F/1 F/2 b G/1"), ("F/", "G/", "a b G/1 F/1 F/2 c")
+        ("G/", "a", "G/1 a F/1 F/2 b c"), ("F/2", "F/1", "a F/2 F/1 b G/1 c"), ("a", "c", "F/1 F/2 b G/1 c a")
+    ] {
+        let o = Order { manual: true }
+        o.put(list, what, there)
+        assert std.text.join(o.names, " ") == want
+    }
+    for (what, to, want) in [
+        ("b", "B", "a F/1 F/2 B G/1 c"), ("F/", "H/", "a H/1 H/2 b G/1 c"), ("a", "G/a", "F/1 F/2 b G/1 c G/a"), ("F/", "G/F/", "a b G/1 c G/F/1 G/F/2")
+    ] {
+        let o = Order { manual: true }
+        o.fill(list)
+        o.rename(what, to)
+        assert std.text.join(o.names, " ") == want
+    }
+}
+
+test "the order is a file that is read with the requests" {
+    provide { std.sys.MemFs } {
+        for name in ["b", "a", "c"] { save("/box", name, Request { url: "x.test" })? }
+        assert order_in("/box") == Order {}
+        let o = Order { manual: true, names: ["c", "a"] }
+        assert keep_order("/box", o) && order_in("/box") == o && names_in_turn(load("/box")?) == ["c", "a", "b"]
+        o.manual = false
+        assert keep_order("/box", o) && order_in("/box") == o && names_in_turn(load("/box")?) == ["a", "b", "c"]
+        // One that someone wrote, on Windows.
+        std.sys.Fs.write("/box/.order", std.bytes.of_str("b\r\n\r\nc\r\n"))?
+        assert names_in_turn(load("/box")?) == ["b", "c", "a"]
+        let kept = kept_in("/box")?
+        let there = false
+        for k in kept { if k.name == ".order" { there = true } }
+        assert there
+    }
+}
+
+test "a Bruno collection keeps its order" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/c/Late")?
+        std.sys.Fs.make_dir_all("/c/Zoo")?
+        put("/c/bruno.json", "{\"version\": \"1\", \"name\": \"C\", \"type\": \"collection\"}")?
+        for (file, name, seq) in [("a", "A", "3"), ("b", "B", "10"), ("c", "C", "2"), ("Late/x", "X", "1"), ("Zoo/y", "Y", "1")] { put("/c/$file.bru", "meta {\n  name: $name\n  type: http\n  seq: $seq\n}\n\nget {\n  url: x.test\n}\n")? }
+        put("/c/Late/folder.bru", "meta {\n  name: Late\n  seq: 2\n}\n")?
+        put("/c/Zoo/folder.bru", "meta {\n  name: Zoo\n  seq: 1\n}\n")?
+        let .Some(b) = read_bruno("/c/bruno.json", std.sys.Fs.read_text("/c/bruno.json")?) else { assert false; return }
+        assert names_in_turn(import_bruno(b, []).list) == ["C/Zoo/Y", "C/Late/X", "C/C", "C/A", "C/B"]
+    }
+}

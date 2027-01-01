@@ -168,7 +168,7 @@ priv fn bru_folder(text: str) -> Option<str> {
     let all = blocks_of(text)?
     let name = value_in(pairs_of(all, "meta"), "name")
     let auth = bru_auth(all, value_in(pairs_of(all, "auth"), "mode"))
-    .Some("{\"info\":{\"name\":${json_text(name)}},\"request\":{\"headers\":${pairs_json(pairs_of(all, "headers"), "")},\"auth\":$auth,\"variables\":${pairs_json(pairs_of(all, "vars:pre-request"), "")},\"scripts\":${bru_scripts(all)}}}")
+    .Some("{\"info\":{\"name\":${json_text(name)},\"seq\":${json_text(value_in(pairs_of(all, "meta"), "seq"))}},\"request\":{\"headers\":${pairs_json(pairs_of(all, "headers"), "")},\"auth\":$auth,\"variables\":${pairs_json(pairs_of(all, "vars:pre-request"), "")},\"scripts\":${bru_scripts(all)}}}")
 }
 
 priv fn bru_request(text: str) -> Option<str> {
@@ -212,7 +212,7 @@ priv fn bru_request(text: str) -> Option<str> {
     // A GraphQL body can also be in a request of the plain kind.
     if value_in(ask, "body") == "graphql" { kind = "graphql" }
     let auth = bru_auth(all, value_in(ask, "auth"))
-    .Some("{\"info\":{\"name\":${json_text(value_in(meta, "name"))},\"type\":${json_text(kind)}},${json_text(kind)}:{\"method\":${json_text(method)},\"url\":${json_text(value_in(ask, "url"))},\"headers\":${pairs_json(pairs_of(all, "headers"), "")},\"params\":${both(pairs_json(pairs_of(all, "params:path"), "path"), pairs_json(pairs_of(all, "params:query"), "query"))},\"auth\":$auth,\"body\":$body},\"runtime\":{\"variables\":${pairs_json(pairs_of(all, "vars:pre-request"), "")},\"scripts\":${bru_scripts(all)}}}")
+    .Some("{\"info\":{\"name\":${json_text(value_in(meta, "name"))},\"type\":${json_text(kind)},\"seq\":${json_text(value_in(meta, "seq"))}},${json_text(kind)}:{\"method\":${json_text(method)},\"url\":${json_text(value_in(ask, "url"))},\"headers\":${pairs_json(pairs_of(all, "headers"), "")},\"params\":${both(pairs_json(pairs_of(all, "params:path"), "path"), pairs_json(pairs_of(all, "params:query"), "query"))},\"auth\":$auth,\"body\":$body},\"runtime\":{\"variables\":${pairs_json(pairs_of(all, "vars:pre-request"), "")},\"scripts\":${bru_scripts(all)}}}")
 }
 
 priv fn bru_env(text: str, name: str) -> Option<str> {

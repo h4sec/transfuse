@@ -205,7 +205,7 @@ priv fn bare_json(body: str, mut n: u64) -> str {
     without(hide_json(body).replace(": $HIDDEN", ": ${HIDDEN}null").replace(":$HIDDEN", ":${HIDDEN}null"), mut n)
 }
 
-/// The requests in `dir` and the folders in it, as Postman nests them. The list is sorted by name.
+/// The requests in `dir` and the folders in it, as Postman nests them. What is in one folder is together in the list.
 priv fn items_text(items: Vec<(str, str)>, dir: str, events: Map<str, str>) -> str {
     let out: Vec<str> = []
     let last = ""

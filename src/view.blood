@@ -27,7 +27,7 @@ struct Paint {
 fn Paint.top_h(p: Paint) -> f32 { if p.tight { 82.0 } else { TOP_H } }
 fn Paint.bar_h(p: Paint) -> f32 { if p.tight { 32.0 } else { BAR_H } }
 /// How high a row of the list is.
-priv fn Paint.row_h(p: Paint) -> f32 { if p.tight { 22.0 } else { 28.0 } }
+fn Paint.row_h(p: Paint) -> f32 { if p.tight { 22.0 } else { 28.0 } }
 
 const DARK: Paint = Paint {
     kit: .Dark
@@ -129,6 +129,7 @@ fn pick_id(pick: Pick) -> ui.Id {
         .Method => main.child("top").child("ask").child("pick").child("method")
         .List => main.child("panes").child("answer").child("run").child("list").child("pick").child("which")
         .Env => main.child("top").child("title").child("pick").child("env")
+        .Sort => root_id().child("side").child("seek").child("pick").child("sort")
         .Auth => main.child("panes").child("ask").child("auth").child("kind").child("pick").child("which")
         .Grant => main.child("panes").child("ask").child("auth").child("grant").child("which")
         .More => main.child("top").child("title").child("extra").child("more")
@@ -440,8 +441,11 @@ priv fn side(s: App, mut v: ui.View<Msg>, w: f32) {
             font: ui.Font.sized(12.5, ui.FACE_REGULAR), bg: .Some(rgb(p.back)), color: .Some(rgb(if s.find.is_empty() { p.faint } else { p.ink })), caret_ink: .Some(rgb(p.ink))
             border: .Some(rgb(p.edge)), border_w: 1.0, radius: 6.0
         })
-        v.field("find", if s.on_past { "Search or status:4xx" } else { "Search" }, s.find, ui.FieldSpec { h: .Fixed(28.0), style: find }, { move t => Msg.Find(move t) })
-        if s.on_past || !s.find.trim().is_empty() { v.on_key(.Enter, ui.Mods {}, .OpenFirst) }
+        v.row("seek", ui.Box { h: .Fixed(28.0), gap: 8.0 }) { mut v =>
+            v.field("find", if s.on_past { "Search or status:4xx" } else { "Search" }, s.find, ui.FieldSpec { h: .Fixed(28.0), style: find }, { move t => Msg.Find(move t) })
+            if s.on_past || !s.find.trim().is_empty() { v.on_key(.Enter, ui.Mods {}, .OpenFirst) }
+            if !s.on_past && s.saved.len() > 1 { v.col("pick", ui.Box { w: .Fixed(68.0), h: .Hug }) { mut v => picker(s, mut v, "sort", .Sort, 28.0) } }
+        }
         let hint = v.style(ui.Style { color: .Some(rgb(p.quiet)), font: ui.Font.sized(12.0, ui.FACE_REGULAR) })
         if s.on_past {
             v.scroll("past", ui.Box { h: .Fill, gap: 1.0 }) { mut v => past(s, mut v) }
@@ -461,10 +465,11 @@ priv fn side(s: App, mut v: ui.View<Msg>, w: f32) {
             v.scroll("list", ui.Box { h: .Fill, gap: 1.0 }) { mut v =>
                 if !marks.is_empty() {
                     v.text("marks_head", "Bookmarks", v.style(ui.Style { color: .Some(rgb(p.quiet)), font: ui.Font.sized(11.5, ui.FACE_MEDIUM), pad: ui.Insets { left: 8.0, top: 4.0, right: 4.0, bottom: 4.0 } }))
-                    v.col("marks", ui.Box { gap: 1.0 }) { mut v => for i in 0..marks.len() { line_row(s, mut v, i, marks[i]) } }
+                    v.col("marks", ui.Box { gap: 1.0 }) { mut v => for i in 0..marks.len() { line_row(s, mut v, i, marks[i], false) } }
                     v.col("marks_end", ui.Box { h: .Fixed(9.0), justify: .Center }) { mut v => v.rect("line", ui.Box { w: .Fill, h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(rgb(p.edge)) }) }) }
                 }
-                for i in 0..all.len() { line_row(s, mut v, i, all[i]) }
+                let own = s.order.manual && s.find.trim().is_empty()
+                for i in 0..all.len() { line_row(s, mut v, i, all[i], own) }
             }
             if s.saved.is_empty() {
                 v.text("hint", "Requests you send are kept here, as files in this folder:", hint)
@@ -1122,14 +1127,43 @@ priv fn lines_in(s: App, root: str, mark: str, mut out: Vec<Line>) {
     }
 }
 
-priv fn line_row(s: App, mut v: ui.View<Msg>, i: u64, l: Line) {
+/// What a line is called in the user's own order: a request, or a folder with a slash.
+fn App.key_of(s: App, l: Line) -> str { if l.at is .Some(i) { s.saved[i].name.clone() } else { "${l.dir}/" } }
+
+/// The line whose place line `i` gets when it is dragged `by` lines down. It stays in its folder.
+fn dragged_to(all: Vec<Line>, i: u64, by: f32) -> u64 {
+    let (first, last) = (i, i)
+    while first > 0 && all[first - 1].deep >= all[i].deep { first -= 1 }
+    while last + 1 < all.len() && all[last + 1].deep >= all[i].deep { last += 1 }
+    let to = std.num.max(std.num.min(i.to_f32() + by, last.to_f32()), first.to_f32()).to_u64()
+    // An open folder and what is in it are one.
+    while all[to].deep > all[i].deep { to -= 1 }
+    to
+}
+
+/// `own` is whether the line can be dragged.
+priv fn line_row(s: App, mut v: ui.View<Msg>, i: u64, l: Line, own: bool) {
     let p = s.paint()
     let on = l.at is .Some(_) && l.at == s.open
-    let bg = if on { rgb(p.edge) } else { ui.Color.clear() }
+    // Where it goes, and what goes there.
+    let (held, here) = if own && s.dragged is .Some((a, b)) { (a == i, b == i && a != b) } else { (false, false) }
+    let bg = if here { rgb(p.lit) } else if on || held { rgb(p.edge) } else { ui.Color.clear() }
     let left = 8.0 + std.num.min(l.deep, 6).to_f32() * 12.0
     let st = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(rgb(p.edge)), radius: 5.0, pad: ui.Insets { left, top: 0.0, right: 4.0, bottom: 0.0 } })
     let label = v.style(ui.Style { color: .Some(rgb(if on { p.ink } else { p.name })), font: ui.Font.sized(12.5, if l.at is .None { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }) })
     v.row_ix(i, ui.Box { h: .Fixed(p.row_h()), gap: if l.at is .None { 4.0 } else { 8.0 }, align: .Center, style: st }) { mut v =>
+        if own {
+            let step = p.row_h() + 1.0
+            v.on_drag({ ev =>
+                let by = std.f32.round(ev.dy / step)
+                match ev.kind {
+                    .Move => .Some(Msg.Drag { from_: i, by, end: false })
+                    .End => .Some(Msg.Drag { from_: i, by, end: true })
+                    .Cancel => .Some(Msg.DragStop)
+                    _ => .None
+                }
+            })
+        }
         if l.at is .Some(at) {
             v.on_click(.Open(at))
             let method = if transfuse.is_socket(s.saved[at].request.url) { "WS" } else if transfuse.is_rpc(s.saved[at].request.url) { "gRPC" } else { s.saved[at].request.method.clone() }
@@ -1221,7 +1255,7 @@ priv fn picker(s: App, mut v: ui.View<Msg>, key: str, which: Pick, h: f32) {
     let p = s.paint()
     let (options, now) = s.options(which)
     // The menu with things to do has none that is in use.
-    let label = if which is .More { "More" } else { options[now].clone() }
+    let label = if which is .More { "More" } else if which is .Sort { "Sort" } else { options[now].clone() }
     if which is .More { now = options.len() }
     let open = s.menu == .Some(which)
     v.col(key, ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
@@ -1250,7 +1284,7 @@ priv fn menu(s: App, mut v: ui.View<Msg>, which: Pick, options: Vec<str>, now: u
         pad: ui.Insets.all(4.0), radius: 6.0, bg: .Some(rgb(p.panel)), border: .Some(rgb(p.edge)), border_w: 1.0
         shadow_blur: 10.0, shadow_dy: 4.0, shadow_alpha: 0.22, overlay: true, blocks_input: false
     })
-    v.col("menu", ui.Box { w: if which is .More { .Fixed(190.0) } else { .Fill }, h: .Hug, gap: 2.0, style: st }) { mut v =>
+    v.col("menu", ui.Box { w: if which is .More { .Fixed(190.0) } else if which is .Sort { .Fixed(140.0) } else { .Fill }, h: .Hug, gap: 2.0, style: st }) { mut v =>
         // A long list shows the part around the option that the arrow keys are on.
         let first = std.num.min(std.num.max(s.mark, MENU_MAX / 2) - MENU_MAX / 2, std.num.max(options.len(), MENU_MAX) - MENU_MAX)
         for i in first..std.num.min(first + MENU_MAX, options.len()) {

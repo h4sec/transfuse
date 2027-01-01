@@ -8,7 +8,7 @@ pub fn load(folder: str) -> Vec<Saved> needs { std.sys.Fs } fails { std.sys.IoEr
     let out: Vec<Saved> = []
     if !std.sys.Fs.exists(folder)? { return out }
     load_from(folder, "", 0, mut out)?
-    order(mut out)
+    order_in(folder).sort(mut out)
     out
 }
 

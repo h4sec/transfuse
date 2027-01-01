@@ -1,0 +1,119 @@
+/// The order of the list: the Sort menu, dragging, and what keeps its place.
+namespace transfuse.app
+
+priv fn shown(s: App) -> str {
+    let out: Vec<str> = []
+    for l in lines(s) { out.push(if l.at is .None { "${l.name}/" } else { l.name.clone() }) }
+    std.text.join(out, " ")
+}
+
+/// Drags a line of the list this many lines down.
+priv fn Rig.drag_line(mut r: Rig, i: u64, by: f32) needs { std.sys.Fs } {
+    r.redraw()
+    let .Some(b) = r.w.rect_of(root_id().child("side").child("list").index(i).child("name")) else { assert false; return }
+    let (x, y) = (b.x + 5.0, b.y + b.h / 2.0)
+    let step = r.s.paint().row_h() + 1.0
+    r.does(.Move { x, y })
+    r.does(.Down { x, y })
+    r.does(.Move { x, y: y + by * step / 2.0 })
+    r.does(.Move { x, y: y + by * step })
+    r.does(.Up { x, y: y + by * step })
+}
+
+test "the list can be dragged into an order of your own" {
+    provide { std.sys.MemFs } {
+        for name in ["a", "b", "F/1", "F/2", "z"] { transfuse.save("/box", name, transfuse.Request { url: "x.test/$name" })? }
+        let r = rig()
+        assert shown(r.s) == "a b F/ z"
+        // By name, nothing moves.
+        r.drag_line(0, 1.0)
+        assert shown(r.s) == "a b F/ z" && !std.sys.Fs.exists("/box/.order")?
+        r.pick(.Sort, "My own order")
+        assert r.s.order.manual && shown(r.s) == "a b F/ z"
+        r.drag_line(0, 1.0)
+        assert shown(r.s) == "b a F/ z" && r.s.dragged is .None && r.s.open is .None
+        // A click still opens a request and a folder.
+        assert r.press(root_id().child("side").child("list").index(1).child("name")) && r.s.name == "a"
+        assert r.press(root_id().child("side").child("list").index(2).child("name")) && shown(r.s) == "b a F/ 1 2 z"
+        // Nor does one that is dragged away and back, or let go of by the system.
+        r.does(.Move { x: 40.0, y: 1.0 })
+        let .Some(b) = r.w.rect_of(root_id().child("side").child("list").index(0).child("name")) else { assert false; return }
+        for last in [ui.Input.Up { x: b.x, y: b.y + 5.0 }, ui.Input.Cancel] {
+            r.does(.Down { x: b.x, y: b.y + 5.0 })
+            r.does(.Move { x: b.x, y: b.y + 60.0 })
+            assert r.s.dragged == .Some((0, 2))
+            r.does(.Move { x: b.x, y: b.y + 5.0 })
+            r.does(last)
+            assert r.s.dragged is .None && r.s.name == "a" && shown(r.s) == "b a F/ 1 2 z"
+        }
+        // Past an open folder, and no further than the end.
+        r.drag_line(1, 2.0)
+        assert shown(r.s) == "b F/ 1 2 a z" && r.s.saved[r.s.open ?? 99].name == "a"
+        r.drag_line(5, -3.0)
+        assert shown(r.s) == "b z F/ 1 2 a"
+        r.drag_line(2, -9.0)
+        assert shown(r.s) == "F/ 1 2 b z a"
+        // In a folder, it stays in that folder.
+        r.drag_line(1, 4.0)
+        assert shown(r.s) == "F/ 2 1 b z a"
+        r.drag_line(2, -9.0)
+        r.drag_line(2, -9.0)
+        assert shown(r.s) == "F/ 2 1 b z a"
+        assert lines(App.start("/box")).len() == 4 && App.start("/box").saved[0].name == "F/2"
+        // A search can't be dragged.
+        tell(mut r.s, .Find("x.test"))
+        r.drag_line(3, 1.0)
+        tell(mut r.s, .Find(""))
+        assert shown(r.s) == "F/ 2 1 b z a"
+        r.pick(.Sort, "By name")
+        assert shown(r.s) == "a b F/ 1 2 z" && r.s.saved[r.s.open ?? 99].name == "a"
+        r.pick(.Sort, "My own order")
+        assert shown(r.s) == "F/ 2 1 b z a"
+    }
+}
+
+test "in an order of your own, what is renamed keeps its place and what is new comes last" {
+    provide { std.sys.MemFs } {
+        for name in ["a", "F/1", "F/2", "z"] { transfuse.save("/box", name, transfuse.Request { url: "x.test/$name" })? }
+        let s = App.start("/box")
+        tell(mut s, .Choose(.Sort, 1))
+        // z, a, F
+        tell(mut s, .Drag { from_: 2, by: -2.0, end: true })
+        assert shown(s) == "z a F/"
+        tell(mut s, .Open(0))
+        tell(mut s, .Name("b"))
+        tell(mut s, .Autosave)
+        assert shown(s) == "b a F/" && s.name == "b"
+        for m in [Msg.About(.Some("F")), Msg.AboutName("A"), Msg.AboutKeep] { tell(mut s, m.clone()) }
+        assert shown(s) == "b a A/"
+        tell(mut s, .New)
+        tell(mut s, .Url("new.test"))
+        tell(mut s, .Name("0"))
+        tell(mut s, .Send)
+        assert shown(s) == "b a A/ 0" && transfuse.order_in("/box").names == ["b", "a", "A/1", "A/2", "0"]
+        // Renamed while the list is sorted by name.
+        tell(mut s, .Choose(.Sort, 0))
+        tell(mut s, .Name("y"))
+        tell(mut s, .Autosave)
+        tell(mut s, .Choose(.Sort, 1))
+        assert shown(s) == "b a A/ y"
+        // Another program wrote the file.
+        transfuse.replace_file("/box/.order", "# sort: manual\ny\nb\n")?
+        s.look_again()
+        assert shown(s) == "y b A/ a" && s.saved[s.open ?? 99].name == "y"
+    }
+}
+
+test "an import keeps the order of its collection, also while the list is sorted by name" {
+    provide { std.sys.MemFs } {
+        for name in ["old 2", "old 1"] { transfuse.save("/box", name, transfuse.Request { url: "x.test" })? }
+        let s = App.start("/box")
+        let got = transfuse.Imported { roots: ["C"] }
+        for name in ["C/Sign in", "C/Users/List", "C/Users/Add", "C/Buy"] { got.list.push(transfuse.Saved { name: name.clone(), request: transfuse.Request { url: "x.test" } }) }
+        s.take(got, 0)
+        s.unfold("C/Users/x")
+        assert shown(s) == "C/ Buy Sign in Users/ Add List old 1 old 2"
+        tell(mut s, .Choose(.Sort, 1))
+        assert shown(s) == "old 1 old 2 C/ Sign in Users/ List Add Buy"
+    }
+}
