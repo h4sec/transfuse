@@ -1,11 +1,17 @@
 # Installs, starts and removes the packages for winget, Scoop and Chocolatey. It doesn't send them anywhere.
+# release.yml runs it for Chocolatey, and then sends that package.
 name: Packages
 on:
   workflow_dispatch:
     inputs:
       tag:
         description: A published release, such as v0.34.0. Empty takes the newest.
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+      only: { type: string, required: true }
   push:
+    branches: ['**']
     paths: [tools/packages/**, tools/packages.py, .github/workflows/packages.yml]
 permissions:
   contents: read
@@ -15,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        manager: [winget, scoop, chocolatey]
+        manager: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["winget", "scoop", "chocolatey"]') }}
     runs-on: windows-2025
     timeout-minutes: 12
     env:
