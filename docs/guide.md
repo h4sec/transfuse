@@ -196,7 +196,7 @@ The app shows the requests in that folder from then on. AI tools and `transfuse 
 
 - **Your requests don't move.** They stay in the old folder. To take them along, copy the files yourself.
 - **Your settings go along**, unless the folder has settings of its own.
-- **Don't share everything.** The history, cookies, tokens, proxy and certificates are in this folder too, in files that start with a dot. An import adds them to the `.gitignore` in the folder. If you haven't imported anything, add these lines yourself: `/.history`, `/.cookies*`, `/.tokens`, `/.proxy`, `/.certificates`, `/.certs`, `/.headers`, `/.deleted`, `/Before restoring*.zip`, `.sign-in`, `.*.secrets*`.
+- **Don't share everything.** The history, cookies, tokens, proxy and certificates are in this folder too, in files that start with a dot. The app adds them to the `.gitignore` in the folder before it writes one of them. If you already committed one, git keeps following it. Take it out with `git rm --cached .history`, for example, and replace any token that was in it.
 - **Going back:** click Use ~/Transfuse.
 
 The folder has to be one for requests, so the app refuses your whole home folder.
@@ -616,7 +616,7 @@ FAIL  404  GET  Shop/2 List  41 ms
 - **Proxy and client certificates:** it uses the ones from Settings. They are read from the folder with the requests, so `--dir` uses that folder's.
 - **gRPC:** it makes your saved [gRPC](#grpc) calls too, and shows their gRPC status, such as `ok    0 OK  gRPC  Shop/Get`. If a call gets many messages, it stops after 30 seconds or about 100 KB, and what came by then is the reply.
 - **Cookies:** it doesn't use or keep any. If an API signs in with a cookie, run the folder in the window.
-- **In Git:** if the folder with the requests is in a repository, add `.tokens`, `.cookies`, `.proxy`, `.certificates`, `.certs`, `.history`, `.drafts`, `.deleted`, `.sign-in`, `.*.secrets*` and any `.env` file with secrets to `.gitignore`. An import adds all of them except the `.env` files.
+- **In Git:** if the folder with the requests is in a repository, the app keeps its private files, such as `.tokens` and `.history`, out of it. It adds them to the `.gitignore` in that folder. Add any `.env` file with secrets yourself.
 - **Imported secrets in CI:** the [private files](#passwords-and-tokens-in-an-import) aren't in the repository. Write their values to an environment for the job, with the same names, such as `imported_token`.
 - **Mock server:** `transfuse mock Shop` answers on port 4010, or on the next free one, until you press Ctrl-C. `--port 5000` chooses another. It prints a line for each request, and reads your files again when they change.
 - It never looks for updates and doesn't add to the history.

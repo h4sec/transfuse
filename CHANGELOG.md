@@ -38,6 +38,7 @@ Transfuse 0.30.0 runs scripts before and after a request, and notices a typed pa
 
 ### Fixed
 
+- **0.38.0:** Git ignores the history, sign-in tokens, cookies, proxy and certificate settings from the start. The app adds them to the `.gitignore` in the folder with your requests before it writes one of them. Before, it only did that after an import, or when it kept a private value or an unsaved change. So you could commit a token by accident if you shared the folder with git.
 - **0.36.0:** The box "Paste a curl command", which you see before you have any requests, is as tall as its text. Before, its description was drawn over its name in a narrow window, which showed most on Linux.
 - **0.36.0:** On Linux with GNOME, such as Ubuntu, the window has a title bar, so you can move, resize, maximise and close it with the mouse. GNOME doesn't draw one for apps that use Wayland, so the app now uses X11 there. If you set a scale such as 150%, text can look less sharp. On desktops that draw title bars on Wayland, such as KDE, nothing changes. Before, the window had no title bar and no edges to drag. Thanks to MarcDBehr for the report.
 - **0.35.0:** A pasted curl command can have options such as `--request=DELETE` and `--header="X-Id: 1"`, with a `=` before the value. Before, these options were left out, and the word after them could be taken for the address. Thanks to h4sec.
