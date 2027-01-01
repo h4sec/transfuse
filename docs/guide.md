@@ -868,21 +868,21 @@ It is kept in the file `.sign-in` in that folder, as plain text. Don't share tha
 
 ## Size and memory
 
-Postman 12.42.3 and Transfuse, on the same machine for each system. The sizes are from Transfuse 0.35.0, the Mac's memory is from 0.34.0, and the memory on Windows and Linux is from 0.1.0, from 29 December 2026 to 1 January 2027.
+Postman 12.42.3 and Transfuse, on the same machine for each system. The figures for Transfuse are from 0.36.0. All were measured from 29 December 2026 to 1 January 2027.
 
 | | Transfuse | Postman |
 |---|---|---|
-| **Mac**, installed | 2.43 MB | 502 MB |
-| **Mac**, memory when idle | about 60 MB | about 400 MB |
-| **Windows**, installed | 4.1 MB | 583 MB |
+| **Mac**, installed | 2.33 MB | 502 MB |
+| **Mac**, memory when idle | about 52 MB | about 400 MB |
+| **Windows**, installed | 4.0 MB | 583 MB |
 | **Windows**, memory when idle | 82 MB | 361 MB |
 | **Linux**, installed | 6.6 MB | 580 MB |
-| **Linux**, memory when idle | 162 MB | 556 MB |
+| **Linux**, memory when idle | about 140 MB | 556 MB |
 
 - Postman was on its first screen, before any request. It also does far more than Transfuse, and that is part of the difference.
-- Most of Transfuse's memory is the window's own pixels, so a larger window uses more. On a Mac with a Retina screen, it used 61 MB in the default window of 1180 × 740 and 73 MB in one that fills a 14-inch laptop's screen. While sending requests with long replies, the default window went up to 78 MB. A full-screen window on a larger screen can use more than 100 MB.
+- Most of Transfuse's memory is the window's own pixels, so a larger window uses more. On a Mac with a Retina screen, it used 52 MB in the default window of 1180 × 740 and 65 MB in one that fills a 14-inch laptop's screen. It uses more while you send requests with long replies. In 0.34.0, which started with 61 MB, that took the default window up to 78 MB. A full-screen window on a larger screen can use more than 100 MB.
 - The Mac is a real one with a Retina screen. Windows and Linux ran on GitHub's machines, which have no graphics card and draw in software. Both apps use more memory that way.
-- The app for Intel Macs is 3.12 MB.
+- The app for Intel Macs is 3.03 MB.
 - The program that runs scripts is 0.07 MB of it on a Mac, 0.8 MB on Windows and 0.7 MB on Linux. It only starts when a request has a script.
 - On Linux, 2.9 MB of the app is `wgpu-native`, the graphics library that Blood's windows need there.
 - Memory is the "Footprint" on the Mac, the private working set on Windows and the proportional set size on Linux.
