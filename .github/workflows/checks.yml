@@ -1,0 +1,50 @@
+# Tests every pull request on Linux, Windows and Macs. main only takes one when the job "Checks passed" has passed.
+name: Checks
+on:
+  pull_request:
+permissions:
+  contents: read
+# A newer push stops the run of the one before.
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.look.outputs.code }}
+    steps:
+      # This is the pull request merged into main, so its first parent is main.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: look
+        name: Look for changes to more than docs
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD > files
+          cat files
+          if grep -qvE '^docs/|^[^/]+\.md$' files; then echo code=true; else echo code=false; fi | tee -a "$GITHUB_OUTPUT"
+
+  platforms:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/platforms.yml
+
+  # It always runs, because GitHub takes a required job that was skipped for one that passed.
+  passed:
+    name: Checks passed
+    needs: [changes, platforms]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          PLATFORMS: ${{ needs.platforms.result }}
+        run: |
+          echo "changes: $CHANGES, code: $CODE, platforms: $PLATFORMS"
+          [ "$CHANGES" = success ]
+          if [ "$CODE" = false ]; then [ "$PLATFORMS" = skipped ]; else [ "$PLATFORMS" = success ]; fi

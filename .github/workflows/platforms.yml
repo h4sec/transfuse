@@ -1,4 +1,4 @@
-# Builds and tries the app on Linux, Windows and Macs. Run it by hand. release.yml runs it too.
+# Builds and tries the app on Linux, Windows and Macs. checks.yml runs it for every pull request, and release.yml for a release. You can also run it by hand.
 name: Platforms
 on:
   workflow_dispatch:
