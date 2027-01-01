@@ -13,7 +13,10 @@ pub fn folder_sign(folder: str, dir: str) -> str needs { std.sys.Fs } {
 /// Says whether that worked. Without a sign-in, the file goes.
 pub fn keep_folder_sign(folder: str, dir: str, text: str) -> bool needs { std.sys.Fs } {
     let path = std.path.join(folder, "$dir/$SIGN")
-    if !text.is_empty() { return keep_private(path, "$text\n") }
+    if !text.is_empty() {
+        let _ = keep_ignored(folder)
+        return keep_private(path, "$text\n")
+    }
     let _ = try std.sys.Fs.remove(path)
     !(std.sys.Fs.exists(path) catch { _ => true })
 }

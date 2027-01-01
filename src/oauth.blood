@@ -40,6 +40,7 @@ priv fn keep_token(folder: str, key: str, new: Option<Token>) needs { std.sys.Fs
     let path = std.path.join(folder, TOKENS)
     let _ = try std.sys.Fs.remove(path)
     if out.is_empty() { return }
+    let _ = keep_ignored(folder)
     let _ = try std.sys.Fs.make_dir_all(folder)
     // If it can't be kept, the next request signs in again.
     let made: Option<std.os.Fd> = try std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, 0o600)

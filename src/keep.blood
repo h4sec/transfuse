@@ -125,7 +125,7 @@ pub fn replaced_by(folder: str, list: Vec<Kept>) -> u64 needs { std.sys.Fs } {
 
 /// Writes the files of a backup over the ones here. Files that aren't in it stay.
 pub fn put_back(folder: str, list: Vec<Kept>) needs { std.sys.Fs } fails { std.sys.IoError } {
-    for k in list { if is_private(k.name) { let _ = keep_ignored(folder); break } }
+    let _ = keep_ignored(folder)
     for k in list {
         let path = std.path.join(folder, k.name)
         if (try std.sys.Fs.read(path)) is .Ok(h) && h == k.data { continue }
