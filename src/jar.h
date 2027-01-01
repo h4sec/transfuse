@@ -4,11 +4,11 @@
 typedef struct { const char *at; size_t n; } Bit;
 typedef struct { Bit domain, path, name, value; bool hidden, tail, safe; long long until; } Cookie;
 
-static char small(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 
 static bool same(Bit a, Bit b) {
     if (a.n != b.n) return false;
-    for (size_t i = 0; i < a.n; i++) { if (small(a.at[i]) != small(b.at[i])) return false; }
+    for (size_t i = 0; i < a.n; i++) { if (lower(a.at[i]) != lower(b.at[i])) return false; }
     return true;
 }
 
@@ -128,7 +128,7 @@ static long long read_date(Bit b) {
     int day = -1, month = 0, h = -1, m = 0, s = 0;
     long long year = -1;
     for (size_t i = 0; i < b.n;) {
-        char c = small(b.at[i]);
+        char c = lower(b.at[i]);
         size_t from = i;
         if (c >= '0' && c <= '9') {
             long long v[3] = { 0 };
@@ -139,7 +139,7 @@ static long long read_date(Bit b) {
             else if (year < 0) year = i - from <= 2 ? v[0] + (v[0] < 70 ? 2000 : 1900) : v[0];
             else return -1;
         } else if (c >= 'a' && c <= 'z') {
-            while (i < b.n && small(b.at[i]) >= 'a' && small(b.at[i]) <= 'z') i++;
+            while (i < b.n && lower(b.at[i]) >= 'a' && lower(b.at[i]) <= 'z') i++;
             for (int k = 0; i - from >= 3 && k < 12 && !month; k++) { if (same((Bit){ b.at + from, 3 }, (Bit){ names + k * 3, 3 })) month = k + 1; }
         } else i++;
     }
