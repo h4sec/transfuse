@@ -249,3 +249,28 @@ jobs:
             *) gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Transfuse ${GITHUB_REF_NAME#v}" --notes-file notes/notes.md ;;
           esac
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+
+  # The package downloads its file from the release, so these two come after it. If one fails, the release stays as it is, and the job can run again.
+  try-chocolatey:
+    needs: publish
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag: ${{ github.ref_name }}
+      only: chocolatey
+
+  chocolatey:
+    needs: try-chocolatey
+    runs-on: windows-2025
+    timeout-minutes: 5
+    environment: release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-chocolatey
+          path: package
+      - name: Send it to Chocolatey
+        env:
+          KEY: ${{ secrets.CHOCOLATEY_KEY }}
+        run: choco push (Get-Item package/*.nupkg).FullName --source https://push.chocolatey.org/ --api-key $env:KEY
