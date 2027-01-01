@@ -1,10 +1,12 @@
 // What src/line.c does on the other systems, with WinHTTP. It keeps connections open and has HTTP/2, which the curl of Windows lacks.
 // It only takes what it does in the same way as curl. For the rest, such as cookies, a proxy, client certificates and
 // sign-ins like Digest, `transfuse_keys_send` gives 0, and src/net.blood starts curl.
+#define _CRT_SECURE_NO_WARNINGS
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 #include <windows.h>
 #include <winhttp.h>
 #include <shlwapi.h>
