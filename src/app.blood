@@ -2,7 +2,7 @@
 namespace transfuse.app
 
 @derive(Copy, Eq)
-pub enum Which { Query, Headers, Body, Auth, Vars, Reply, Pinned, Diff, ReplyHead, Cert, Sent, Console, Rows, Graph, GraphVars, Checks, Before, After, Example, Mock }
+pub enum Which { Query, Headers, Body, Auth, Vars, Reply, Decoded, Pinned, Diff, ReplyHead, Cert, Sent, Console, Rows, Graph, GraphVars, Checks, Before, After, Example, Mock }
 
 /// The lists that open under a button.
 @derive(Copy, Eq)
@@ -255,6 +255,9 @@ pub enum Msg {
     AddCheck
     CopyPath
     CopyValue
+    /// Shows the text in a value that is Base64, and copies it.
+    DecodePick
+    CopyDecoded
     PickFilter
     PickVariable
     PickName(str)
@@ -432,6 +435,8 @@ pub struct App {
     raw: Option<Vec<u8>> = .None
     replies: u64 = 0
     picked_json: Option<JsonPick> = .None
+    /// The text in the Base64 that was picked, while it is on show. Empty otherwise.
+    decoded: transfuse.Code = transfuse.Code { editable: false }
     pick_name: Option<str> = .None
     draft_check: Option<str> = .None
     /// The replies of the requests that were open before, the newest last. They are only kept in memory.
@@ -718,6 +723,7 @@ pub fn App.code(s: App, which: Which) -> view transfuse.Code {
         .Before => s.before
         .After => s.after
         .Reply => s.reply
+        .Decoded => s.decoded
         .Pinned => s.pinned
         .Diff => s.diff
         .ReplyHead => s.reply_head
@@ -1987,6 +1993,8 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
         .DismissPick => s.dismiss_pick()
         .CopyPath => if s.picked_json is .Some(j) { s.copied = .Some(j.path.clone()) }
         .CopyValue => if s.picked_json is .Some(j) { s.copied = .Some(j.value()) }
+        .DecodePick => s.decode_pick()
+        .CopyDecoded => s.copied = .Some(s.decoded.text.clone())
         .PickFilter => if s.picked_json is .Some(j) && j.simple { s.update(.Filter(j.path.clone()), mut cmds) }
         .PickVariable => s.pick_name = .Some("")
         .PickName(t) => s.pick_name = .Some(move t)
@@ -2469,6 +2477,7 @@ priv fn App.act(mut s: App, which: Which, act: transfuse.Act, pane: transfuse.Pa
         .Before => change(mut s.before, act, pane)
         .After => change(mut s.after, act, pane)
         .Reply => change(mut s.reply, act, pane)
+        .Decoded => change(mut s.decoded, act, pane)
         .Pinned => change(mut s.pinned, act, pane)
         .Diff => {
             let changed = change(mut s.diff, act, pane)
@@ -2491,10 +2500,8 @@ priv fn App.act(mut s: App, which: Which, act: transfuse.Act, pane: transfuse.Pa
     if which is .Reply && (act is .Key { .. } || act is .Drag { .. } || act is .Fold { .. }) { s.dismiss_pick() }
     if which is .Reply && act is .Press { row, col, .. } {
         s.dismiss_pick()
-        if s.has_looks() && s.filter.trim().is_empty() && s.reply.lang == "json" {
-            // Code.at rounds to the nearest caret. Pick the character under the pointer.
-            s.picked_json = json_pick(s.reply.text, s.reply.at(row, col - 0.5))
-        }
+        // Code.at rounds to the nearest caret. Pick the character under the pointer.
+        s.picked_json = s.pick_at(s.reply.at(row, col - 0.5))
     }
     if changed { s.changed(which, mut cmds) }
 }
@@ -2816,6 +2823,7 @@ fn App.fit(mut s: App) -> bool {
     new = s.example.lay(answer, gutter, c.indent) || new
     // Base64 is one long line, so it is always wrapped.
     new = s.reply.lay(if s.reply.lang == "base64" { fits } else { answer }, gutter, c.indent) || new
+    if !s.decoded.text.is_empty() { new = s.decoded.lay(fits, gutter, s.choices.indent) || new }
     if s.viewing is .Pinned { new = s.pinned.lay(fits, gutter, c.indent) || new }
     if s.viewing is .Diff { new = s.diff.lay(fits, gutter, c.indent) || new }
     new = s.reply_head.lay(answer, gutter, c.indent) || new

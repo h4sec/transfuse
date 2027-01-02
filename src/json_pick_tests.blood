@@ -96,3 +96,51 @@ test "field actions use the displayed reply, clear on filtering and save only th
         assert s.picked_json is .None && s.pick_name is .None
     }
 }
+
+test "a value or a reply that is Base64 is decoded under the reply" {
+    provide { std.sys.MemFs } {
+        let s = App.start("/box")
+        let press = Msg.Act { which: .Reply, act: .Press { row: 0.0, col: 14.0, clicks: 1, extend: false }, pane: transfuse.Pane {} }
+        tell(mut s, .Look(.Raw))
+        let t = "{\"photo\":\"eyJhIjogIDF9\",\"name\":\"Ada Lovelace\"}"
+        s.arrived(json_reply(t))
+        s.keep_raw(std.bytes.of_str(t))
+        tell(mut s, press.clone())
+        assert s.picked_json is .Some(j) && j.path == "photo" && j.decoded == "{\"a\":  1}" && !j.whole && s.decoded.text.is_empty()
+        tell(mut s, .DecodePick)
+        assert s.decoded.text == "{\n  \"a\": 1\n}" && s.decoded.lang == "json" && s.reply.text == t
+        tell(mut s, .CopyDecoded)
+        assert s.copied == .Some("{\n  \"a\": 1\n}")
+        // A click in the decoded text leaves it open, and it can't be changed.
+        tell(mut s, .Act { which: .Decoded, act: .Press { row: 0.0, col: 1.0, clicks: 1, extend: false }, pane: transfuse.Pane {} })
+        assert !s.decoded.text.is_empty() && !s.decoded.editable
+        tell(mut s, .DismissPick)
+        assert s.decoded.text.is_empty() && s.picked_json is .None
+        // Another value closes it, and this one isn't Base64.
+        tell(mut s, press.clone())
+        tell(mut s, .DecodePick)
+        tell(mut s, .Act { which: .Reply, act: .Press { row: 0.0, col: 35.0, clicks: 1, extend: false }, pane: transfuse.Pane {} })
+        assert s.decoded.text.is_empty() && s.picked_json is .Some(j) && j.path == "name" && j.decoded.is_empty()
+        tell(mut s, .DecodePick)
+        assert s.decoded.text.is_empty()
+        // All of a reply, which has no path. Save and Copy keep it as it came.
+        for (text, whole) in [("eyJhIjogIDF9\n", true), ("Hello there", false), ("AP8QAP8QAP8Q", false)] {
+            s.arrived(transfuse.Reply { status: 200, head: "HTTP/1.1 200 OK\nContent-Type: text/plain\n", body: std.bytes.of_str(text) })
+            s.keep_raw(std.bytes.of_str(text))
+            assert s.decoded.text.is_empty()
+            tell(mut s, press.clone())
+            assert s.picked_json is .Some(_) == whole
+            tell(mut s, .DecodePick)
+            assert s.decoded.text.is_empty() != whole && s.reply.text == text
+        }
+        s.arrived(transfuse.Reply { status: 200, body: std.bytes.of_str("eyJhIjogIDF9") })
+        tell(mut s, press.clone())
+        tell(mut s, .DecodePick)
+        assert !s.decoded.text.is_empty()
+        // Hex shows other letters than the reply has.
+        tell(mut s, .Look(.Hex))
+        assert s.decoded.text.is_empty()
+        tell(mut s, press.clone())
+        assert s.picked_json is .None
+    }
+}

@@ -1418,10 +1418,19 @@ priv fn answer(s: App, mut v: ui.View<Msg>, w: f32, h: f32) {
     }
     let pin = s.can_pin()
     let separate = pin && (foot == 0.0 || w < 410.0)
-    let picked = foot > 0.0 && s.picked_json is .Some(_)
-    let room = h - notice - foot - comparison - (if picked { 62.0 } else { 0.0 }) - if separate { LOOKS_H } else { 0.0 }
-    pane(p, mut v, "code", s.code(s.shown()), s.shown(), w, std.num.max(room, 0.0), s.mono())
-    if picked && s.picked_json is .Some(j) { json_actions(s, mut v, j, w) }
+    let picked = foot > 0.0 && s.displayed() is .Reply && s.picked_json is .Some(_)
+    let opened = picked && !s.decoded.text.is_empty()
+    let room = h - notice - foot - comparison - (if opened { 31.0 } else if picked { 62.0 } else { 0.0 }) - if separate { LOOKS_H } else { 0.0 }
+    let half = if opened { std.num.max(room, 0.0) * 0.5 } else { std.num.max(room, 0.0) }
+    pane(p, mut v, "code", s.code(s.shown()), s.shown(), w, half, s.mono())
+    if opened && s.picked_json is .Some(j) {
+        v.row("opened", ui.Box { h: .Fixed(31.0), align: .Center, gap: 10.0, style: v.style(ui.Style { bg: .Some(rgb(p.panel)), pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+            v.text_box("name", if j.path.is_empty() { "Decoded" } else { "Decoded from ${j.path}" }, .Fill, .Fixed(18.0), v.style(ui.Style { color: .Some(rgb(p.ink)), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) }))
+            link(p, mut v, "copy", "Copy", .CopyDecoded)
+            link(p, mut v, "dismiss", "Done", .DismissPick)
+        }
+        pane(p, mut v, "decoded", s.decoded, .Decoded, w, std.num.max(room, 0.0) - half, s.mono())
+    } else if picked && s.picked_json is .Some(j) { json_actions(s, mut v, j, w) }
     if separate {
         v.row("pin", ui.Box { h: .Fixed(LOOKS_H), align: .Center }) { mut v =>
             ui.kit.button(mut v, "pin", "Pin reply", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, p.kit, .PinReply)
@@ -1453,9 +1462,12 @@ priv fn answer(s: App, mut v: ui.View<Msg>, w: f32, h: f32) {
 
 priv fn json_actions(s: App, mut v: ui.View<Msg>, j: JsonPick, w: f32) {
     let p = s.paint()
+    let narrow = w < 300.0
     let row = ui.Box { h: .Fixed(31.0), align: .Center, gap: 10.0, style: v.style(ui.Style { bg: .Some(rgb(p.panel)), pad: ui.Insets.xy(10.0, 0.0) }) }
     v.row("path", row) { mut v =>
-        v.text_box("name", j.path, .Fill, .Fixed(18.0), v.style(ui.Style { color: .Some(rgb(p.property)), font: ui.Font.sized(12.0, ui.FACE_MONO) }))
+        v.text_box("name", if j.whole { "Base64, ${j.raw.trim().len()} characters" } else { j.path }, .Fill, .Fixed(18.0), v.style(ui.Style { color: .Some(rgb(p.property)), font: ui.Font.sized(12.0, ui.FACE_MONO) }))
+        // The row below has no room for it in a narrow pane.
+        if narrow && !j.decoded.is_empty() { link(p, mut v, "decode", "Decode", .DecodePick) }
         link(p, mut v, "dismiss", "Done", .DismissPick)
     }
     v.row("actions", row) { mut v =>
@@ -1467,7 +1479,8 @@ priv fn json_actions(s: App, mut v: ui.View<Msg>, j: JsonPick, w: f32) {
             v.field("name", "Variable name", t, small_field(p, mut v, t.is_empty()), { move x => Msg.PickName(move x) })
             if !s.previous_reply() && valid_pick_name(t.trim()) { link(p, mut v, "save", "Save rule", .SaveVariable) }
         } else {
-            link(p, mut v, "path", if w < 360.0 { "Path" } else { "Copy path" }, .CopyPath)
+            if !narrow && !j.decoded.is_empty() { link(p, mut v, "decode", "Decode", .DecodePick) }
+            if !j.whole { link(p, mut v, "path", if w < 360.0 { "Path" } else { "Copy path" }, .CopyPath) }
             link(p, mut v, "value", if w < 360.0 { "Value" } else { "Copy value" }, .CopyValue)
             if j.simple {
                 link(p, mut v, "filter", "Filter", .PickFilter)
