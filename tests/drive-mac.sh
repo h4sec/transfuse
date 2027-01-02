@@ -120,5 +120,7 @@ echo '232 420 900 560' > "$box/.layout"
 start 4; first=$(place); double; zoomed=$(place); shot zoomed; quit 'a zoomed window'
 start 4; again=$(place); shot zoomed-again; double; back=$(place); quit 'after a zoomed window'
 echo "Window: $first, zoomed $zoomed, opened again $again, then $back. Kept: $(cat "$box/.layout")"
-[ "$first" != "$zoomed" ] && [ "$zoomed" = "$again" ] && [ "$first" = "$back" ] || fail 'opening a zoomed window again'
+# The Dock can change its size while the app starts, so the height can differ a little.
+near() { [ "${1% *}" = "${2% *}" ] && [ $((${1##* } - ${2##* })) -ge -12 ] && [ $((${1##* } - ${2##* })) -le 12 ]; }
+! near "$first" "$zoomed" && near "$zoomed" "$again" && [ "$first" = "$back" ] || fail 'opening a zoomed window again'
 echo "RESULT everything worked"
