@@ -39,6 +39,30 @@ test "passwords and tokens in a body are hidden" {
     assert Request { body: std.text.repeat("é", 60_000) }.sent_body().ends_with("\n(cut off, 120.00 KB in all)")
 }
 
+priv const PEM: str = "-----BEGIN CERTIFICATE-----\nMIIBkDCCATagAwIBAgIDChssMAoGCCqGSM49BAMCMDMxCzAJBgNVBAYTAkdCMRMw\nEQYDVQQKDApCbG9vZCAmIENvMQ8wDQYDVQQDDAZhLnRlc3QwIBcNMjcwMTAyMDMw\nNzI5WhgPMjA4MTEwMDUwMzA3MjlaMDMxCzAJBgNVBAYTAkdCMRMwEQYDVQQKDApC\nbG9vZCAmIENvMQ8wDQYDVQQDDAZhLnRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMB\nBwNCAARtMCIXQnwR4GkKvt9fit2bBw0ogBve5ZZh8eRR39o2sirQqbuaUvevhrqS\n/2xcxfUevBv26pQNX350JwE9WVG3ozcwNTAzBgNVHREELDAqggZhLnRlc3SCCCou\nYS50ZXN0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoGCCqGSM49BAMCA0gAMEUC\nIH1KYAo7BMEWBdRs4bFQKMupiSluQMCirLHRlLqhaoHjAiEA6vi9G1Z2AZn7ixAc\nVHOHJn0ZKRcyqLFdKGBfDS67jYw=\n-----END CERTIFICATE-----"
+
+test "the certificate in curl's report stays out of the headers" {
+    // On Windows, curl only marks the first line of it. The headers come before the report there.
+    let notes = "HTTP/1.1 200 OK\r\nA: b\r\n\r\n* Connected\n*    Issuer: x\n*    Cert: $PEM\n* using HTTP/1.x\n> GET / HTTP/1.1\r\n> Host: a.test\r\n> \r\n\n200 0.012345 25"
+    let r = Reply.of(true, notes, [])
+    assert r.status == 200 && r.head == Reply.of(true, "HTTP/1.1 200 OK\r\nA: b\r\n\r\n\n200 0.012345 25", []).head
+    assert r.cert == PEM && r.sent == "GET / HTTP/1.1\nHost: a.test\n\n"
+    // Libcurl and WinHTTP give it without a mark. The last one counts, and one that is cut off takes nothing else with it.
+    assert Reply.of(true, "$PEM\nHTTP/2 200\r\nA: b\r\n\r\n${PEM.replace("MIIB", "MIIC")}\n\n200 0.1 9", []).cert == PEM.replace("MIIB", "MIIC")
+    let cut = Reply.of(true, "$CERT_TOP\nMIIB\nHTTP/2 200\r\nA: b\r\n\r\n\n200 0.1 9", [])
+    assert cut.header("a") == "b" && !cut.head.contains("MIIB")
+    // A header that holds one is still a header.
+    assert Reply.of(true, "HTTP/2 200\r\nX-Cert: $CERT_TOP\r\nA: b\r\n\r\n\n200 0.1 9", []).header("a") == "b"
+}
+
+test "a certificate is shown in words" {
+    let who = "C=GB, O=Blood & Co, CN=a.test"
+    assert cert_text(PEM) == "Issued to: $who\nIssued by: $who\nValid from: 2027-01-02 03:07:29 UTC\nValid until: 2081-10-05 03:07:29 UTC\nNames: a.test, *.a.test, 127.0.0.1, 0000:0000:0000:0000:0000:0000:0000:0001\nKey: ECDSA, P-256\nSignature: SHA-256 with ECDSA\nSerial number: 0A:1B:2C\nSHA-256 fingerprint: 67:D1:CC:C0:F3:30:FB:A9:0A:C9:E3:96:1B:40:A5:59:40:AE:34:67:22:DF:A0:CD:22:57:AC:21:3D:84:F6:A0\n\n$PEM"
+    assert cert_text("") == ""
+    // One that is cut off or isn't a certificate shows as it came.
+    for bad in ["$CERT_TOP\nMIIB\n$CERT_END", "$CERT_TOP\nMAA=\n$CERT_END", "$CERT_TOP\n%%\n$CERT_END"] { assert cert_text(bad) == bad }
+}
+
 /// Needs `tests/server.py`, such as in `live_tests.blood`.
 test "curl really reports what it sends" {
     provide { Keys, std.sys.SystemEnv, std.sys.SystemProcess } {
@@ -56,5 +80,21 @@ test "curl really reports what it sends" {
         assert send_with(Request { url: "$at/big" }, REPORT)?.body.len() == 3_900_003
         let none = send_with(Request { url: "http://127.0.0.1:1" }, REPORT)?
         assert none.sent == "" && none.error.contains("Failed to connect")
+    }
+}
+
+test "the certificate of a real server is there, also over a connection that is open" {
+    provide { Keys, std.sys.SystemEnv, std.sys.SystemProcess } {
+        if std.sys.Env.var("TRANSFUSE_LIVE") is .None { return }
+        // WinHTTP leaves a request with its own `Host` to the program curl.
+        for more in ["", "", "\nHost: localhost"] {
+            let r = send_with(Request { url: "https://localhost:8766/x", headers: "$INSECURE$more" }, REPORT)?
+            assert r.status == 200 && !r.head.contains("CERTIFICATE") && r.head.trim().lines().len() < 9
+            for line in r.head.trim().lines() { assert line.starts_with("HTTP/") || line.contains(": ") }
+            let text = cert_text(r.cert)
+            assert text.starts_with("Issued to: CN=localhost\nIssued by: CN=localhost\nValid from: 20") && text.contains("\nNames: localhost\nKey: RSA, 2048 bits\nSignature: SHA-256 with RSA\n")
+            assert text.ends_with(CERT_END)
+        }
+        assert send_with(Request { url: "http://127.0.0.1:8765/x" }, REPORT)?.cert == ""
     }
 }

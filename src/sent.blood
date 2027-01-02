@@ -4,20 +4,37 @@ namespace transfuse
 /// Makes curl report the headers of each request it sends.
 pub const REPORT: str = "verbose\n"
 
-/// Takes apart what curl wrote beside the reply: the headers of the requests, and the rest without curl's remarks.
-/// Every line of its report has a mark in front.
-fn apart(notes: str) -> (str, str) {
+/// Takes apart what curl wrote beside the reply: the headers of the requests, the rest without curl's remarks, and the last certificate of a server.
+/// Every line of its report has a mark in front. Only a certificate, which curl reports on Windows, has one in front of its first line alone.
+/// src/line.c and src/line_win.c write it without a mark.
+fn apart(notes: str) -> (str, str, str) {
     let sent = ""
     let rest = ""
+    let cert = ""
+    let in_cert = false
     let first = true
     for line in notes.split("\n") {
+        if in_cert {
+            let text = line.trim_end()
+            in_cert = is_base64(text)
+            if in_cert || text == CERT_END { cert.push("\n$text"); continue }
+        }
+        if line.trim_end() == CERT_TOP || (line.starts_with("* ") && line.trim_end().ends_with(CERT_TOP)) { cert = CERT_TOP.clone(); in_cert = true; continue }
         if line.starts_with("> ") { sent.push(line[2..line.len()].trim_end()); sent.push("\n"); continue }
         if line.starts_with("< ") || line.starts_with("* ") || line.starts_with("{ ") || line.starts_with("} ") { continue }
         if !first { rest.push("\n") }
         first = false
         rest.push(line)
     }
-    (sent, rest)
+    (sent, rest, cert)
+}
+
+priv fn is_base64(text: str) -> bool {
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if !(b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 43 || b == 47 || b == 61) { return false }
+    }
+    !text.is_empty()
 }
 
 /// The headers of the requests that curl has sent so far. A redirect and some sign-ins need more than one.

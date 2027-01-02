@@ -2,7 +2,7 @@
 namespace transfuse.app
 
 @derive(Copy, Eq)
-pub enum Which { Query, Headers, Body, Auth, Vars, Reply, Pinned, Diff, ReplyHead, Sent, Console, Rows, Graph, GraphVars, Checks, Before, After, Example, Mock }
+pub enum Which { Query, Headers, Body, Auth, Vars, Reply, Pinned, Diff, ReplyHead, Cert, Sent, Console, Rows, Graph, GraphVars, Checks, Before, After, Example, Mock }
 
 /// The lists that open under a button.
 @derive(Copy, Eq)
@@ -294,7 +294,7 @@ pub struct Result { rpc: str, status: i64, micros: i64, bytes: u64, error: str, 
 /// The last reply of a request that isn't open, for when the user goes back to it. `file` is the request as it was.
 priv struct Shelved {
     name: str, file: str, env: str, stale: bool, result: Result, raw: Option<Vec<u8>>
-    reply: transfuse.Code, reply_head: transfuse.Code, sent: transfuse.Code
+    reply: transfuse.Code, reply_head: transfuse.Code, cert: transfuse.Code, sent: transfuse.Code
     look: Option<transfuse.Look>, filter: str, held: Option<transfuse.Request>
     checks: Vec<transfuse.Judged>, miss: Vec<str>
 }
@@ -302,7 +302,7 @@ priv struct Shelved {
 /// How much room those replies can take up. The oldest go first.
 priv const SHELF_MAX: u64 = 8_000_000
 
-priv fn Shelved.size(x: Shelved) -> u64 { x.reply.text.len() + x.reply_head.text.len() + x.sent.text.len() + if x.raw is .Some(raw) { raw.len() } else { 0 } }
+priv fn Shelved.size(x: Shelved) -> u64 { x.reply.text.len() + x.reply_head.text.len() + x.cert.text.len() + x.sent.text.len() + if x.raw is .Some(raw) { raw.len() } else { 0 } }
 
 /// The mock server. `main` takes `want` and `stop` from here. Without a folder there is none.
 pub struct Served {
@@ -450,6 +450,8 @@ pub struct App {
     room_w: f32 = 0.0
     letter_w: f32 = 0.0
     reply_head: transfuse.Code = transfuse.Code { lang: "headers", editable: false }
+    /// The certificate of the server that replied, or nothing if it wasn't encrypted.
+    cert: transfuse.Code = transfuse.Code { lang: "headers", editable: false }
     /// What was sent, and the body that goes with it once curl has reported the headers.
     sent: transfuse.Code = transfuse.Code { lang: "headers", editable: false }
     sent_body: str = ""
@@ -654,7 +656,7 @@ pub fn App.request(s: App) -> transfuse.Request {
 }
 
 /// What the reply side shows. Only a request that a mock server can answer has an example.
-pub fn App.shown(s: App) -> Which { if (s.answer is .Example || s.answer is .Sent || s.answer is .Console) && (s.on_socket() || s.on_rpc()) { .Reply } else { s.answer } }
+pub fn App.shown(s: App) -> Which { if (s.answer is .Example || s.answer is .Sent || s.answer is .Console) && (s.on_socket() || s.on_rpc()) { .Reply } else if s.answer is .Cert && s.cert.text.is_empty() { .ReplyHead } else { s.answer } }
 
 /// Shows the example of a request.
 priv fn App.show_example(mut s: App, e: Option<transfuse.Example>) {
@@ -698,6 +700,7 @@ priv fn App.jump(mut s: App, back: bool, stay: bool) {
         .Some(.Pinned) => s.pinned.jump(back, stay)
         .Some(.Diff) => { s.ignore_path = ""; s.diff.jump(back, stay); s.sync_change() }
         .Some(.ReplyHead) => s.reply_head.jump(back, stay)
+        .Some(.Cert) => s.cert.jump(back, stay)
         .Some(.Sent) => s.sent.jump(back, stay)
         .Some(.Console) => s.console.jump(back, stay)
         .Some(.Example) => s.example.jump(back, stay)
@@ -716,6 +719,7 @@ pub fn App.code(s: App, which: Which) -> view transfuse.Code {
         .Pinned => s.pinned
         .Diff => s.diff
         .ReplyHead => s.reply_head
+        .Cert => s.cert
         .Sent => s.sent
         .Console => s.console
         .Rows => s.run.log
@@ -760,6 +764,7 @@ fn App.clear_reply(mut s: App) {
     s.imported = false
     s.reply = transfuse.Code { editable: false }
     s.reply_head = transfuse.Code { lang: "headers", editable: false }
+    s.cert = transfuse.Code { lang: "headers", editable: false }
     s.sent = transfuse.Code { lang: "headers", editable: false }
 }
 
@@ -1328,7 +1333,7 @@ priv fn App.shelve(mut s: App) {
     s.shelf = without(s.shelf, name)
     s.shelf.push(Shelved {
         name, file: s.saved[i].request.to_file(), env: s.env.clone(), stale: s.previous_reply(), result: r, raw: s.raw.clone()
-        reply: s.reply.clone(), reply_head: s.reply_head.clone(), sent: s.sent.clone()
+        reply: s.reply.clone(), reply_head: s.reply_head.clone(), cert: s.cert.clone(), sent: s.sent.clone()
         look: s.look, filter: s.filter.clone(), held: s.held.clone(), checks: s.carry.checks.clone(), miss: s.carry.miss.clone()
     })
     s.trim_shelf()
@@ -1355,6 +1360,7 @@ priv fn App.unshelve(mut s: App) {
         s.raw = x.raw.clone()
         s.reply = x.reply.clone()
         s.reply_head = x.reply_head.clone()
+        s.cert = x.cert.clone()
         s.sent = x.sent.clone()
         s.look = x.look
         s.filter = x.filter.clone()
@@ -1884,7 +1890,7 @@ pub fn App.update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
             s.edited(mut cmds)
             s.suggest(.None, end)
         }
-        .Tab(w) => if w is .Reply || w is .ReplyHead || w is .Sent || w is .Console || w is .Example { s.answer = w } else { s.ask = w }
+        .Tab(w) => if w is .Reply || w is .ReplyHead || w is .Cert || w is .Sent || w is .Console || w is .Example { s.answer = w } else { s.ask = w }
         .Act { which, act, pane } => {
             if hinted is .Some(h) && h.side == .Some(which) {
                 match act {
@@ -2429,6 +2435,7 @@ priv fn App.settle(mut s: App, r: transfuse.Reply) {
     s.replies += 1
     s.result = .Some(Result { rpc: r.rpc.clone(), revision: s.sent_revision, status: r.status, micros: r.micros, bytes: r.size(), error: r.error.clone(), times: r.times.clone(), loose: std.mem.replace(mut s.loose, "") })
     s.reply_head = transfuse.Code.of(r.head.replace("\r\n", "\n").trim(), "headers", false)
+    s.cert = transfuse.Code.of(transfuse.cert_text(r.cert), "headers", false)
     s.show_sent(r.sent)
     // Its events are on show already.
     if std.mem.replace(mut s.live, .None) is .Some(_) { return }
@@ -2470,6 +2477,7 @@ priv fn App.act(mut s: App, which: Which, act: transfuse.Act, pane: transfuse.Pa
             changed
         }
         .ReplyHead => change(mut s.reply_head, act, pane)
+        .Cert => change(mut s.cert, act, pane)
         .Sent => change(mut s.sent, act, pane)
         .Console => change(mut s.console, act, pane)
         .Rows => change(mut s.run.log, act, pane)
@@ -2794,6 +2802,7 @@ fn App.fit(mut s: App) -> bool {
     s.reply.seek(right)
     if s.pin is .Some(_) { s.pinned.seek(right); s.diff.seek(right) }
     s.reply_head.seek(right)
+    s.cert.seek(right)
     s.sent.seek(right)
     let new = s.headers.lay(ask, gutter, c.indent)
     new = s.body.lay(ask, gutter, c.indent) || new
@@ -2808,6 +2817,7 @@ fn App.fit(mut s: App) -> bool {
     if s.viewing is .Pinned { new = s.pinned.lay(fits, gutter, c.indent) || new }
     if s.viewing is .Diff { new = s.diff.lay(fits, gutter, c.indent) || new }
     new = s.reply_head.lay(answer, gutter, c.indent) || new
+    new = s.cert.lay(answer, gutter, c.indent) || new
     new = s.sent.lay(answer, gutter, c.indent) || new
     new = s.console.lay(answer, gutter, c.indent) || new
     new = s.run.log.lay(list, gutter, c.indent) || new

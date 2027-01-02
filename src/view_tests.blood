@@ -1270,6 +1270,31 @@ test "an example is kept from a reply, typed, and served by a mock server" {
     }
 }
 
+test "the certificate of the server is beside the headers of the reply" {
+    provide { std.sys.MemFs } {
+        transfuse.save("/box", "R", transfuse.Request { url: "a.test/x" })?
+        let r = rig()
+        tell(mut r.s, .Open(0))
+        tell(mut r.s, .Send)
+        let pem = "${transfuse.CERT_TOP}\nMIIB\n${transfuse.CERT_END}"
+        r.s.arrived(transfuse.Reply { cert: pem.clone(), ..sample() })
+        r.w.invalidate()
+        r.frame()
+        r.answer("head")
+        assert r.s.shown() is .ReplyHead && r.s.reply_head.text == "HTTP/1.1 200\nA: b"
+        r.w.invalidate()
+        r.frame()
+        r.does(.Activate { id: root_id().child("main").child("panes").child("answer").child("parts").child("certificate") })
+        assert r.s.shown() is .Cert && r.s.code(.Cert).text == pem
+        tell(mut r.s, .CopyReply)
+        assert r.s.copied is .Some(text) && text == pem
+        // Without encryption there is none, so the headers show.
+        tell(mut r.s, .Send)
+        r.s.arrived(sample())
+        assert r.s.shown() is .ReplyHead && r.s.cert.text.is_empty()
+    }
+}
+
 test "the Sent tab shows what went out, also if there was no reply" {
     provide { std.sys.MemFs } {
         transfuse.save("/box", "R", transfuse.Request { url: "a.test/x" })?
