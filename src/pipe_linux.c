@@ -136,7 +136,9 @@ static bool reach(Pipe *p) {
             // An address that doesn't answer leaves time for the next one.
             socklen_t size = sizeof why;
             why = ETIMEDOUT;
-            if (rest(p, false, true, a->ai_next ? 3000 : 60000)) ok = !getsockopt(s, SOL_SOCKET, SO_ERROR, &why, &size) && !why;
+            struct pollfd done = { s, POLLOUT, 0 };
+            // The app can ring before that, when it has something to send.
+            while (rest(p, false, true, a->ai_next ? 3000 : 60000)) { if (poll(&done, 1, 0) > 0) { ok = !getsockopt(s, SOL_SOCKET, SO_ERROR, &why, &size) && !why; break; } }
         }
         if (!ok) { close(s); p->own.line = -1; }
     }

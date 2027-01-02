@@ -206,9 +206,12 @@ static bool reach(Pipe *p) {
             bool here = a->ai_family == AF_INET6 && IN6_IS_ADDR_LOOPBACK(&((struct sockaddr_in6 *)a->ai_addr)->sin6_addr);
             WSANETWORKEVENTS seen = { 0 };
             why = WSAETIMEDOUT;
-            if (rest(p, false, true, !a->ai_next ? 60000 : here ? 300 : 3000) && !WSAEnumNetworkEvents(s, o->news, &seen) && (seen.lNetworkEvents & FD_CONNECT)) {
+            // The app can ring before that, when it has something to send.
+            while (rest(p, false, true, !a->ai_next ? 60000 : here ? 300 : 3000)) {
+                if (WSAEnumNetworkEvents(s, o->news, &seen) || !(seen.lNetworkEvents & FD_CONNECT)) continue;
                 why = seen.iErrorCode[FD_CONNECT_BIT];
                 ok = !why;
+                break;
             }
         }
         if (!ok) { closesocket(s); o->line = INVALID_SOCKET; }
