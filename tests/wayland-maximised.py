@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Maximises the app on Wayland without X11, closes it, and looks whether it opens maximised again and can go back to its size.
+It also looks whether the size stays the same each time the app opens, also with a zoom.
 
 Wayland tells no other program about a window, so this looks at what the app keeps in .layout.
 Usage: dbus-run-session -- wayland-maximised.py APP...
@@ -16,7 +17,7 @@ if "INSIDE" not in os.environ:
     for name, keys in ("maximize", "<Super>Up"), ("unmaximize", "<Super>Down"), ("close", "<Alt>F4"):
         subprocess.run(["gsettings", "set", "org.gnome.desktop.wm.keybindings", name, f"['{keys}']"], env=env, check=True)
     mutter = ["mutter", "--headless", "--wayland", "--no-x11", "--virtual-monitor", "1920x1200", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
-    sys.exit(1 if subprocess.run(mutter, env=env, timeout=90).returncode else 0)
+    sys.exit(1 if subprocess.run(mutter, env=env, timeout=150).returncode else 0)
 
 from gi.repository import Gio, GLib
 
@@ -84,8 +85,12 @@ for zoom in "100", "125":
     wait_for(lambda: len(kept()) == 4, f"opening maximised again, zoom {zoom}")
     time.sleep(1)
     print(f"zoom {zoom}: went back to", kept(), flush=True)
-    # With a zoom, the window gets smaller each time it opens on Wayland, also when it was never maximised.
-    if zoom == "100":
-        wait_for(lambda: kept() == first, "going back to the size from before")
+    wait_for(lambda: kept() == first, f"going back to the size from before, zoom {zoom}")
     close()
+    # It keeps that size each time it opens.
+    for _ in range(2):
+        start()
+        time.sleep(1)
+        wait_for(lambda: kept() == first, f"opening with the same size, zoom {zoom}")
+        close()
 print("RESULT a maximised window opens maximised again on Wayland")
