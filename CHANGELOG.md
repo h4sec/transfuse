@@ -1,13 +1,30 @@
 # Changelog
 
+## 2027-01-02
+
+Transfuse 0.38.0 is faster when you send many requests: they share a connection, and `transfuse run` can send several at a time. You can put the list in your own order, and it sorts names the way people read them. WebSockets and gRPC no longer need other programs.
+
+### Added
+
+- **0.38.0:** Send several requests of a folder at a time with `transfuse run Shop --parallel 8`. The results still show in order. A request with a script or a value to save waits for the ones before it, and the ones after it wait for it. Before, a run always sent one request after another. Thanks to robbyklein for the idea.
+- **0.38.0:** Put the list in your own order. Click Sort beside Search, choose My own order, and drag requests and folders up or down. Runs, `transfuse run` and AI tools use that order too. Imported collections keep the order they had in Postman, Bruno or OpenAPI. The order is in a file named `.order` beside your requests, so you can share it with git. Before, the list was always sorted by name, and only the Runner had another order.
+
+### Changed
+
+- **0.38.0:** Requests to the same server share a connection. On Windows, this is for requests without a proxy, a client certificate, a file or a sign-in such as Digest, and these can now use HTTP/2 too. On a Mac, a run of 30 requests to a server that is far away took 5 seconds instead of 13. Before, the app connected and set up the encryption again for each request. Thanks to robbyklein.
+- **0.38.0:** The app opens WebSockets and gRPC connections itself. Before, it started another program for each one: Perl on a Mac, `openssl` or `bash` on Linux, and PowerShell or a second Transfuse on Windows. A gRPC call to a server on the same Mac took about 65 ms and now takes 17 ms. On Linux, the programs `openssl` and `bash` are no longer needed for this. Thanks to robbyklein.
+- **0.38.0:** Requests are sorted by name the way people read them. `Get 2` comes before `Get 10`, and `apple` comes before `Zebra`. Before, `10` came before `2`, and every capital letter came before the small ones. This is also the order in which `transfuse run` and the Runner send a folder, so a run can have another order than before if your names have numbers or a mix of capitals. Lists that you saved in the Runner stay as they are.
+
+### Fixed
+
+- **0.38.0:** Git ignores the history, sign-in tokens, cookies, proxy and certificate settings from the start. The app adds them to the `.gitignore` in the folder with your requests before it writes one of them. Before, it only did that after an import, or when it kept a private value or an unsaved change. So you could commit a token by accident if you shared the folder with git.
+
 ## 2027-01-01
 
 Transfuse 0.30.0 runs scripts before and after a request, and notices a typed password or token. 0.30.1 no longer writes over a request that another program changed. 0.31.0 has a Runner, which sends the requests you choose in your order, and lets scripts skip a request or choose the next one. 0.32.0 compares two replies, and its Mac app opens without a warning, because Apple has checked it. 0.33.0 adds an app for Intel Macs, and hides passwords with a `?` in an address. 0.34.0 updates itself when you click Update. 0.35.0 imports a file you drop on the window, updates a folder from a newer OpenAPI file, and adds bookmarks, a Console, filters for the History, and packages for Flatpak and Snap. 0.36.0 copies the path or the value of a field in a JSON reply, shows where a variable gets its value, jumps between the changes of two replies, and gives the window a title bar on Linux with GNOME. 0.37.0 can wait for you to save changes to a request, makes a check from a field in a reply, and ignores fields when it compares two replies.
 
 ### Added
 
-- **0.38.0:** Send several requests of a folder at a time with `transfuse run Shop --parallel 8`. The results still show in order. A request with a script or a value to save waits for the ones before it, and the ones after it wait for it. Before, a run always sent one request after another. Thanks to robbyklein for the idea.
-- **0.38.0:** Put the list in your own order. Click Sort beside Search, choose My own order, and drag requests and folders up or down. Runs, `transfuse run` and AI tools use that order too. Imported collections keep the order they had in Postman, Bruno or OpenAPI. The order is in a file named `.order` beside your requests, so you can share it with git. Before, the list was always sorted by name, and only the Runner had another order.
 - **0.37.0:** Save changes to requests by hand. Open Settings and turn off Save requests automatically. You can then change and send a saved request as often as you like, and it only changes when you click Save. Revert goes back to the saved one. Changes that aren't saved stay when you open another request or close the app, and a dot in the list shows where they are. Before, each change was saved by itself after a second. Thanks to ddatsh for the idea.
 - **0.37.0:** Make a check from a reply. Click a field in a JSON reply, then Check. The app suggests one, such as `users[0].active is a boolean`, and Next shows others. Change the text if you like, and click Add. Before, you had to type the path of the field yourself. Thanks to Velosand.
 - **0.37.0:** Ignore a field when you compare two replies, such as an ID that is new in every reply. Click a changed line in Diff, then Ignore. It stays hidden for the next replies too, until you click Restore all or clear the pin. Before, such a field showed up as a change each time. Thanks to Velosand.
@@ -32,16 +49,12 @@ Transfuse 0.30.0 runs scripts before and after a request, and notices a typed pa
 
 ### Changed
 
-- **0.38.0:** Requests to the same server share a connection. On Windows, this is for requests without a proxy, a client certificate, a file or a sign-in such as Digest, and these can now use HTTP/2 too. On a Mac, a run of 30 requests to a server that is far away took 5 seconds instead of 13. Before, the app connected and set up the encryption again for each request. Thanks to robbyklein.
-- **0.38.0:** The app opens WebSockets and gRPC connections itself. Before, it started another program for each one: Perl on a Mac, `openssl` or `bash` on Linux, and PowerShell or a second Transfuse on Windows. A gRPC call to a server on the same Mac took about 65 ms and now takes 17 ms. On Linux, the programs `openssl` and `bash` are no longer needed for this. Thanks to robbyklein.
-- **0.38.0:** Requests are sorted by name the way people read them. `Get 2` comes before `Get 10`, and `apple` comes before `Zebra`. Before, `10` came before `2`, and every capital letter came before the small ones. This is also the order in which `transfuse run` and the Runner send a folder, so a run can have another order than before if your names have numbers or a mix of capitals. Lists that you saved in the Runner stay as they are.
 - **0.36.0:** The app is built with Blood 0.0.30. On a Mac with Apple silicon it is 5% smaller and uses about 5 MB less memory. On Linux, emoji have colours if the computer has a font for them, such as Noto Color Emoji. Before, it was built with Blood 0.0.25, and emoji on Linux had one colour.
 - **0.35.0:** The Mac app uses less memory. It keeps two copies of the window's pixels instead of up to three, which saves 14 MB in the default window on a Retina screen and more in a larger one. Before, memory could go up by that much while the app was open, and stay there.
 - **0.32.0:** The Mac app is signed and checked by Apple, so it opens like any other app. There is also a `.dmg`: open it and drag Transfuse to Applications. Before, a Mac blocked a downloaded copy the first time, and you had to allow it in System Settings.
 
 ### Fixed
 
-- **0.38.0:** Git ignores the history, sign-in tokens, cookies, proxy and certificate settings from the start. The app adds them to the `.gitignore` in the folder with your requests before it writes one of them. Before, it only did that after an import, or when it kept a private value or an unsaved change. So you could commit a token by accident if you shared the folder with git.
 - **0.36.0:** The box "Paste a curl command", which you see before you have any requests, is as tall as its text. Before, its description was drawn over its name in a narrow window, which showed most on Linux.
 - **0.36.0:** On Linux with GNOME, such as Ubuntu, the window has a title bar, so you can move, resize, maximise and close it with the mouse. GNOME doesn't draw one for apps that use Wayland, so the app now uses X11 there. If you set a scale such as 150%, text can look less sharp. On desktops that draw title bars on Wayland, such as KDE, nothing changes. Before, the window had no title bar and no edges to drag. Thanks to MarcDBehr for the report.
 - **0.35.0:** A pasted curl command can have options such as `--request=DELETE` and `--header="X-Id: 1"`, with a `=` before the value. Before, these options were left out, and the word after them could be taken for the address. Thanks to h4sec.
