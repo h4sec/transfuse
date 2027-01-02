@@ -1,4 +1,4 @@
-/// The cookies that servers set. Curl reads and writes them in one file beside the saved requests, as plain text.
+/// The cookies that servers set. Curl, or src/jar.h on Windows, reads and writes them in one file beside the saved requests, as plain text.
 /// Only requests from the window use them, so an AI tool never gets to see one.
 namespace transfuse
 
