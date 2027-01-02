@@ -2547,7 +2547,7 @@ priv fn hex(b: u8) -> str {
 }
 
 /// Keeps the open WebSocket going. Says whether there is something new to show.
-fn converse(mut s: App, mut socket: Option<transfuse.Socket>) -> bool needs { std.sys.Process, std.sys.Random, std.sys.Clock } {
+fn converse(mut s: App, mut socket: Option<transfuse.Socket>) -> bool needs { transfuse.Keys, std.sys.Random, std.sys.Clock } {
     if std.mem.replace(mut s.talk.dial, .None) is .Some(r) {
         if std.mem.replace(mut socket, .None) is .Some(old) { transfuse.Socket.drop(move old) }
         s.clear_reply()
@@ -2668,8 +2668,8 @@ pub fn App.rang(mut s: App, move news: transfuse.RpcNews, first: str) needs { st
     }
 }
 
-/// Keeps the gRPC call going. Says whether there is something new to show. `exe` is where this app is.
-fn phone(mut s: App, mut rpc: Option<transfuse.Rpc>, exe: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock } {
+/// Keeps the gRPC call going. Says whether there is something new to show.
+fn phone(mut s: App, mut rpc: Option<transfuse.Rpc>) -> bool needs { transfuse.Keys, std.sys.Fs, std.sys.Random, std.sys.Clock } {
     let first = if s.held is .Some(r) { r.body.clone() } else { "" }
     if std.mem.replace(mut s.ring, .None) is .Some(r) {
         if std.mem.replace(mut rpc, .None) is .Some(old) { transfuse.Rpc.drop(move old) }
@@ -2687,7 +2687,7 @@ fn phone(mut s: App, mut rpc: Option<transfuse.Rpc>, exe: str) -> bool needs { s
                 }
             }
         }
-        match transfuse.Rpc.open(r, s.finding, s.server_api(), exe) {
+        match transfuse.Rpc.open(r, s.finding, s.server_api()) {
             .Ok(new) => if std.mem.replace(mut rpc, .Some(move new)) is .Some(old) { transfuse.Rpc.drop(move old) }
             .Err(why) => s.rang(.Failed(why), first)
         }
@@ -3608,10 +3608,6 @@ priv fn update_folder(home: str) -> str needs { std.sys.Env } {
 
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, MacWindow, transfuse.Keys } {
-        if std.sys.Env.arg(0) == .Some(transfuse.PIPE_WORD) {
-            let port: Option<u64> = try std.num.parse_u64(std.sys.Env.arg(2) ?? "")
-            return MacWindow.pipe(std.bytes.of_str(std.sys.Env.arg(1) ?? ""), (port ?? 0).to_u32()).to_u8()
-        }
         if std.sys.Env.arg(0) == .Some("mcp") {
             let ended: Option<()> = try transfuse.serve(transfuse.folder_for(home_folder()), own_path())
             return if ended is .Some(_) { 0 } else { 1 }
@@ -3740,7 +3736,7 @@ pub fn main() -> u8 {
             if perform(mut s, mut acts) { r.invalidate(ui.app.MAIN) }
             if exchange(mut s, mut wire, mut sign) { r.invalidate(ui.app.MAIN) }
             if converse(mut s, mut socket) { r.invalidate(ui.app.MAIN) }
-            if phone(mut s, mut rpc, exe) { r.invalidate(ui.app.MAIN) }
+            if phone(mut s, mut rpc) { r.invalidate(ui.app.MAIN) }
             if serve_mock(mut s, mut mock) { r.invalidate(ui.app.MAIN) }
             if look(mut s, mut asked) { r.invalidate(ui.app.MAIN) }
             if fetch_new(mut s, mut update, update_folder(home)) { r.invalidate(ui.app.MAIN) }

@@ -1,136 +1,65 @@
-/// A plain connection to a server, for what curl can't do.
-/// A program that comes with the system makes it, encrypts it, checks the certificate and copies bytes both ways.
+/// A plain connection to a server, for what curl can't do. The system encrypts it and checks the certificate.
+/// See src/pipe.h, and beside it the file for each system.
 namespace transfuse
 
 pub linear struct Pipe {
-    child: std.sys.IoChild
-    err: std.bytes.Bytes
+    id: i64
     host: str
     h2: bool
+    /// What the system said about a connection that didn't work, after `why`.
+    said: str = ""
 }
 
-/// The Mac's own `openssl` can't check whether a certificate is for the right server. Its Perl opens an encrypted
-/// connection too, and `security` then decides about the certificate, with what is trusted on this Mac.
-priv const MAC_PIPE: str = r#"
-use IO::Socket::IP; use IO::Select; use File::Temp; use Errno;
-my ($h, $p, $tls, $h2) = @ARGV;
-sub stop { print STDERR "$_[0]\n"; exit 1 }
-my $s = IO::Socket::IP->new(PeerHost => $h, PeerPort => $p, Timeout => 30) or stop($@);
-if ($tls) {
-    require IO::Socket::SSL;
-    my %name = $h =~ /^[\d.]+$|:/ ? () : (SSL_hostname => $h);
-    $s = IO::Socket::SSL->start_SSL($s, SSL_verify_mode => 0, %name, $h2 ? (SSL_alpn_protocols => ['h2']) : ()) or stop("encryption: $IO::Socket::SSL::SSL_ERROR");
-    stop('encryption: no http/2') if $h2 && ($s->alpn_selected // '') ne 'h2';
-    my $f = File::Temp->new;
-    print $f map { Net::SSLeay::PEM_get_string_X509($_) } $s->peer_certificates;
-    close $f;
-    open(my $check, '-|', '/usr/bin/security', 'verify-cert', '-c', "$f", '-p', 'ssl', '-s', $h) or stop('certificate: not checked');
-    my $said = <$check>;
-    close $check or stop("certificate: $said");
-}
-$s->blocking(0);
-STDOUT->autoflush;
-my ($q, $r, $w) = ('', IO::Select->new($s, *STDIN), IO::Select->new($s));
-while (1) {
-    my ($can) = $tls && $s->pending ? [$s] : IO::Select->select($r, length $q ? $w : undef, undef);
-    for (@$can) {
-        my $n = sysread($_, my $b, 16384);
-        if (!defined $n) { next if $!{EAGAIN} || $!{EWOULDBLOCK}; exit }
-        exit if !$n;
-        if ($_ == $s) { print $b } else { $q .= $b }
-    }
-    next if !length $q;
-    my $n = syswrite($s, $q);
-    if (defined $n) { substr($q, 0, $n) = '' } elsif (!$!{EAGAIN} && !$!{EWOULDBLOCK}) { exit }
-}
-"#
-
-/// `SslProtocols` 0 is what the system thinks is best. PowerShell would choose old ones by itself.
-priv const WINDOWS_PIPE: str = r#"
-$ErrorActionPreference = 'Stop'; $bad = ''
-try {
-    $c = New-Object Net.Sockets.TcpClient 'HOST', PORT; $c.NoDelay = $true; $s = $c.GetStream()
-    if ('TLS') {
-        $s = New-Object Net.Security.SslStream $s, $false, { param($a, $b, $chain, $e) $script:bad = "$e $($chain.ChainStatus.Status)"; $e -eq 'None' }
-        $s.AuthenticateAsClient('HOST', $null, [Security.Authentication.SslProtocols]0, $false)
-    }
-} catch {
-    $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
-    $kind = if ($bad -and $bad -notlike 'None*') { "certificate: $bad " } elseif ($s -is [Net.Security.SslStream]) { 'encryption: ' } elseif ($e.SocketErrorCode -in 'HostNotFound', 'NoData') { 'not known: ' } else { '' }
-    [Console]::Error.WriteLine($kind + $e.Message); exit 1
-}
-$up = [Console]::OpenStandardInput().CopyToAsync($s, 16384)
-$down = $s.CopyToAsync([Console]::OpenStandardOutput(), 16384)
-[void][Threading.Tasks.Task]::WaitAny($up, $down)
-"#
-
-/// The word that starts this app as a pipe on Windows. See src/pipe_win.c.
-pub const PIPE_WORD: str = "h2-pipe"
-
-/// With `h2`, the connection is for HTTP/2. `exe` is where this app is, for Windows. `host` is one that `http.ws_parse_url` has accepted, so it has no quotes or spaces.
-pub fn Pipe.open(host: str, port: u16, tls: bool, h2: bool, exe: str) -> Pipe needs { std.sys.Process } fails { std.sys.IoError } {
+/// With `h2`, the connection is for HTTP/2. `host` is one that `http.ws_parse_url` has accepted, so it has no quotes or spaces.
+pub fn Pipe.open(host: str, port: u16, tls: bool, h2: bool) -> Pipe needs { Keys } {
     let bare = host.replace("[", "").replace("]", "")
-    let number = bare.contains(":") || !(http.parse_ip(bare) is .None)
-    let words: Vec<str> = match std.os.target() {
-        .MacOs => ["/usr/bin/perl", "-e", MAC_PIPE, bare.clone(), "$port", if tls { "1" } else { "" }, if h2 { "1" } else { "" }]
-        // PowerShell can't ask for HTTP/2 when it sets up encryption.
-        .Windows => if tls && h2 { [exe.clone(), PIPE_WORD, bare.clone(), "$port"] } else { ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", WINDOWS_PIPE.replace("HOST", bare).replace("PORT", "$port").replace("'TLS'", if tls { "$$true" } else { "$$false" })] }
-        _ => if !tls { ["bash", "-c", "exec 3<>\"/dev/tcp/$$1/$$2\" || exit 1; cat <&3 & exec cat >&3", "transfuse", bare.clone(), "$port"] }
-            else if number { ["openssl", "s_client", "-quiet", "-verify_return_error", "-verify_ip", bare.clone(), "-noservername", "-connect", "$host:$port"] }
-            else { ["openssl", "s_client", "-quiet", "-verify_return_error", "-verify_hostname", bare.clone(), "-servername", bare.clone(), "-connect", "$host:$port"] }
-    }
-    if h2 && words[0] == "openssl" { words.push("-alpn"); words.push("h2") }
-    let child = std.sys.spawn_io(std.sys.argv_command(words), std.sys.SpawnOptions {
-        stdin: .Pipe, stdout: .Capture, stderr: .Capture, own_group: true, reset_sigpipe: true
-    })?
-    Pipe { child: move child, err: std.bytes.Bytes.new(), host: bare.clone(), h2 }
+    let id = Keys.dial(std.bytes.of_str(bare), port.to_u32(), (if tls { 1 } else { 0 }) + (if h2 { 2 } else { 0 }))
+    Pipe { id, host: move bare, h2 }
 }
 
 /// Takes in what has come so far, without waiting. Says whether the connection is over.
-pub fn Pipe.pump(mut p: Pipe, mut into: std.bytes.Bytes) -> bool {
+pub fn Pipe.pump(mut p: Pipe, mut into: std.bytes.Bytes) -> bool needs { Keys } {
+    let piece = std.bytes.Bytes.into_vec(std.bytes.Bytes.zeroed(PIECE))
     while into.len() < 1_048_576 {
-        let n: Option<u64> = try p.child.read_stdout_within(mut into, 0)
-        let .Some(n) = n else { return false }
-        if n == 0 { return true }
+        let n = Keys.take(p.id, mut piece)
+        if n <= 0 { return n < 0 }
+        into.push_bytes(piece.view_of()[0..n.to_u64()])
     }
     false
 }
 
 /// Sends as much as fits for now, and says how much that was. It is `.None` once the connection is over.
-pub fn Pipe.write(mut p: Pipe, bytes: [u8]) -> Option<u64> {
-    let n = try p.child.write_some(bytes)
-    match n {
-        .Ok(n) => .Some(n)
-        .Err(e) => if e.kind is .WouldBlock { .Some(0) } else { .None }
-    }
+pub fn Pipe.write(mut p: Pipe, bytes: [u8]) -> Option<u64> needs { Keys } {
+    let n = Keys.give(p.id, bytes)
+    if n < 0 { .None } else { .Some(n.to_u64()) }
 }
 
 /// Why there was no connection, once `pump` has said that it is over.
-pub fn Pipe.why(mut p: Pipe) -> str {
-    while true {
-        let n: Option<u64> = try p.child.read_stderr_within(mut p.err, 1_000_000_000)
-        if (n ?? 0) == 0 { break }
-    }
-    why_not(p.host, std.text.from_utf8_lossy(p.err), p.h2)
+pub fn Pipe.why(mut p: Pipe) -> str needs { Keys } {
+    let out = std.bytes.Bytes.into_vec(std.bytes.Bytes.zeroed(256))
+    let n = Keys.why(p.id, mut out)
+    p.said = std.text.from_utf8_lossy(out.view_of()[0..n.to_u64()])
+    why_not(p.host, p.said, p.h2)
 }
 
 fn why_not(host: str, said: str, h2: bool) -> str {
     let low = low(said)
-    if low.contains("certificate:") || low.contains("verify error") || low.contains("certificate verify failed") {
+    if low.contains("certificate:") {
         let why = ""
-        for (mark, text) in [("expired", "It has expired."), ("namemismatch", "It is for another server."), ("nottimevalid", "It has expired."), ("name mismatch", "It is for another server."), ("hostname mismatch", "It is for another server."), ("revoked", "It was withdrawn."), ("self-signed", "It is self-signed."), ("self signed", "It is self-signed.")] {
+        for (mark, text) in [("expired", "It has expired."), ("mismatch", "It is for another server."), ("revoked", "It was withdrawn."), ("self-signed", "It is self-signed."), ("self signed", "It is self-signed.")] {
             if why.is_empty() && low.contains(mark) { why = " $text" }
         }
         return "This computer doesn't trust the certificate of $host.$why"
     }
     if low.contains("no http/2") { return "$host doesn't offer HTTP/2 with encryption, which gRPC needs" }
-    if low.contains("not known") || low.contains("name resolution") || low.contains("no address") { return "Could not find the server $host" }
-    if low.contains("encryption:") || low.contains("ssl routines") { return "Could not set up encryption with $host. Try ${if h2 { "grpc" } else { "ws" }}:// if the server has none" }
+    if low.contains("not known") { return "Could not find the server $host" }
+    if low.contains("no openssl") { return "Could not find the library OpenSSL, which sets up encryption" }
+    if low.contains("encryption:") { return "Could not set up encryption with $host. Try ${if h2 { "grpc" } else { "ws" }}:// if the server has none" }
     if low.contains("refused") { return "The server $host refused the connection" }
     "Could not connect to $host"
 }
 
-pub fn Pipe.drop(move p: Pipe) needs { std.sys.Process } {
-    let Pipe { child, .. } = move p
-    std.sys.IoChild.abort(move child)
+pub fn Pipe.drop(move p: Pipe) needs { Keys } {
+    let Pipe { id, .. } = move p
+    Keys.hang(id)
 }

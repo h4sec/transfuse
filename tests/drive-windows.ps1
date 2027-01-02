@@ -189,25 +189,6 @@ if (!(Expect '"sentence": "')) { Fail 'calling a gRPC method with encryption' }
 Click 80 28; Click 600 66; Keys 'grpc://localhost:8774'; Click 327 116; Click 400 152   # A server that needs its .proto file
 Pick "$PSScriptRoot\grpc\shop.proto" proto; Start-Sleep 1; Shot proto; Keys '{DOWN}'; Keys '{ENTER}'; Click 960 66; Start-Sleep 2
 if (!(Expect '"all": {' '"maybe": 0')) { Fail 'using a .proto file' }
-# What carries that connection says no to these, and why.
-$wrong = @()
-foreach ($try in @('localhost 8772', 'certificate: not trusted'), @('localhost 8766', 'certificate: not trusted'), @('localhost 8771', 'encryption:'), @('localhost 9', 'refused'), @('nosuch.invalid 443', 'not known'), @('expired.badssl.com 443', 'certificate: expired'), @('wrong.host.badssl.com 443', 'certificate: name mismatch')) {
-    # Those sites belong to others, and are down at times.
-    if ($try[0].Contains('badssl')) {
-        curl.exe -sk -m 10 -o NUL "https://$($try[0].Split(' ')[0])/"
-        if ($LASTEXITCODE) { Write-Host "$($try[0]): SKIPPED, the site is down (curl $LASTEXITCODE)"; continue }
-    }
-    foreach ($time in 1..3) {
-        $pipe = Start-Process $App "h2-pipe $($try[0])" -Wait -PassThru -RedirectStandardError "$Out-pipe.txt"
-        $said = Get-Content -Raw "$Out-pipe.txt"
-        Write-Host "$($try[0]): $said"
-        # 274c is a connection that timed out, so nothing was checked yet.
-        if (!$pipe.ExitCode -or !"$said".Contains('(0000274c)')) { break }
-    }
-    if (!$pipe.ExitCode -or !"$said".Contains($try[1])) { $wrong += $try[0] }
-}
-if ($wrong) { Fail "refusing $($wrong -join ', ')" }
-
 Import collection.json import Shop\Teapot.http
 Get-ChildItem $box | ForEach-Object Name
 if (!(Test-Path "$box\Shop\Users\Add.http") -or !(Test-Path "$box\Shop\Teapot.http")) { Fail 'importing' }

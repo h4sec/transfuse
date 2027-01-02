@@ -19,6 +19,16 @@ pub extern service Keys {
     fn wait(id: i64, ms: i32) = "transfuse_keys_wait"
     /// Stops the request, or forgets it if it is over. Says whether it went well.
     fn stop(id: i64) -> bool = "transfuse_keys_stop"
+    /// Starts a plain connection and gives its number. `way` is 1 for encryption and 2 more for HTTP/2. See src/pipe.h.
+    fn dial(host: [u8], port: u32, way: i32) -> i64 = "transfuse_keys_dial"
+    /// Takes what has come over it, without waiting. 0 means nothing new, and -1 that it is over.
+    fn take(id: i64, mut out: [u8]) -> i64 = "transfuse_keys_take"
+    /// Queues bytes to send, and says how many fit. -1 means that it is over.
+    fn give(id: i64, bytes: [u8]) -> i64 = "transfuse_keys_give"
+    /// Why there was no connection. Gives how long that is.
+    fn why(id: i64, mut out: [u8]) -> i64 = "transfuse_keys_why"
+    /// Closes it.
+    fn hang(id: i64) = "transfuse_keys_hang"
 }
 
 /// Stands for a certificate in what `route_config` gives on Windows. Curl takes the line for a comment.

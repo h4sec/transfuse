@@ -15,10 +15,10 @@ test "a connection for gRPC that fails says why" {
 }
 
 /// Runs the window's loop until the reply, the messages or the error hold a text.
-priv fn heard_back(mut s: App, mut w: Option<transfuse.Rpc>, text: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
+priv fn heard_back(mut s: App, mut w: Option<transfuse.Rpc>, text: str) -> bool needs { transfuse.Keys, std.sys.Fs, std.sys.Random, std.sys.Clock, std.sys.Stdio } {
     let end = transfuse.now_ms() + 8_000
     while transfuse.now_ms() < end {
-        let _ = phone(mut s, mut w, "")
+        let _ = phone(mut s, mut w)
         if s.reply.text.contains(text) || (s.result is .Some(r) && (r.error.contains(text) || r.rpc.contains(text))) { return true }
         if s.ring is .None && !s.ringing && w is .None { break }
         std.sys.Clock.sleep(std.time.millis(1))
@@ -39,7 +39,7 @@ priv fn call_up(mut s: App, url: str, body: str) {
 }
 
 test "real gRPC calls" {
-    provide { std.sys.Host } {
+    provide { transfuse.Keys, std.sys.Host } {
         if std.sys.Env.var("TRANSFUSE_GRPC") is .None { return }
         let dir = std.path.join(std.sys.Env.var("RUNNER_TEMP") ?? std.sys.Env.var("TMPDIR") ?? "/tmp", "transfuse-grpc")
         let w: Option<transfuse.Rpc> = .None
@@ -50,7 +50,7 @@ test "real gRPC calls" {
         s.url = "grpc://127.0.0.1:8771"
         s.finding = true
         s.ring = .Some(s.request())
-        while s.ring is .Some(_) || s.ringing { let _ = phone(mut s, mut w, ""); std.sys.Clock.sleep(std.time.millis(1)) }
+        while s.ring is .Some(_) || s.ringing { let _ = phone(mut s, mut w); std.sys.Clock.sleep(std.time.millis(1)) }
         if s.result is .Some(r) { std.sys.Stdio.eprintln("Finding methods: ${r.error}") }
         assert s.options(.Call).0 == ["Choose a method", "shop.Orders/Echo", "shop.Orders/Fail", "shop.Orders/Count", "shop.Orders/Add", "shop.Orders/Chat", "Look again", "Use a .proto file"]
         assert s.menu == .Some(.Call) && w is .None
@@ -128,7 +128,7 @@ test "real gRPC calls" {
         s.picked(file)
         assert s.finding && s.headers.text == "# @proto $file"
         s.ring = std.mem.replace(mut s.outbox, .None)
-        let _ = phone(mut s, mut w, "")
+        let _ = phone(mut s, mut w)
         assert !s.finding && s.menu == .Some(.Call) && s.options(.Call).0 == ["Choose a method", "shop.Orders/Echo", "shop.Orders/Fail", "shop.Orders/Count", "shop.Orders/Add", "shop.Orders/Chat", "Read the .proto file again", "Use another .proto file", "Ask the server instead"]
         tell(mut s, .Choose(.Call, 1))
         assert s.body.text.contains("\"partId\": \"\"")

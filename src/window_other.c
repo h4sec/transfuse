@@ -383,7 +383,6 @@ int transfuse_window_path(unsigned char *out, size_t n) {
     ssize_t length = readlink("/proc/self/exe", (char *)out, n);
     return length > 0 && (size_t)length < n ? (int)length : 0;
 }
-int transfuse_window_pipe(const unsigned char *host, size_t n, unsigned port) { return 1; }
 // See Picker.ask_theme in src/pick.blood.
 bool transfuse_window_light(void) { return false; }
 
