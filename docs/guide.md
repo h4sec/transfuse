@@ -889,9 +889,9 @@ Postman 12.42.3 and Transfuse, on the same machine for each system. The figures 
 
 | | Transfuse | Postman |
 |---|---|---|
-| **Mac**, installed | 2.36 MB | 502 MB |
+| **Mac**, installed | 2.39 MB | 502 MB |
 | **Mac**, memory when idle | about 52 MB | about 400 MB |
-| **Windows**, installed | 4.0 MB | 583 MB |
+| **Windows**, installed | 4.1 MB | 583 MB |
 | **Windows**, memory when idle | 82 MB | 361 MB |
 | **Linux**, installed | 6.6 MB | 580 MB |
 | **Linux**, memory when idle | about 140 MB | 556 MB |
@@ -899,7 +899,7 @@ Postman 12.42.3 and Transfuse, on the same machine for each system. The figures 
 - Postman was on its first screen, before any request. It also does far more than Transfuse, and that is part of the difference.
 - Most of Transfuse's memory is the window's own pixels, so a larger window uses more. On a Mac with a Retina screen, it used 52 MB in the default window of 1180 × 740 and 65 MB in one that fills a 14-inch laptop's screen. It uses more while you send requests with long replies. In 0.34.0, which started with 61 MB, that took the default window up to 78 MB. A full-screen window on a larger screen can use more than 100 MB.
 - The Mac is a real one with a Retina screen. Windows and Linux ran on GitHub's machines, which have no graphics card and draw in software. Both apps use more memory that way.
-- The app for Intel Macs is 3.05 MB.
+- The app for Intel Macs is 3.08 MB.
 - The program that runs scripts is 0.07 MB of it on a Mac, 0.8 MB on Windows and 0.7 MB on Linux. It only starts when a request has a script.
 - On Linux, 2.9 MB of the app is `wgpu-native`, the graphics library that Blood's windows need there.
 - Memory is the "Footprint" on the Mac, the private working set on Windows and the proportional set size on Linux.
@@ -1086,7 +1086,7 @@ The code of both sides is in [src/update.blood](../src/update.blood) and [update
 
 The app's own code is Blood. It relies on these things that are not:
 
-- The system's `curl` program sends the requests. Blood's own TLS is early and unaudited, so it isn't used. The address, headers and body go to curl through a pipe, so they don't show in the list of running programs.
+- The system sends the requests, with libcurl on Mac and Linux ([src/line.c](../src/line.c)) and WinHTTP on Windows ([src/line_win.c](../src/line_win.c)). Blood's own TLS is early and unaudited, so it isn't used. The `curl` program sends what WinHTTP can't, such as requests with a proxy, a client certificate, a file or a Digest sign-in, and all requests if Linux has no libcurl. The address, headers and body go to it through a pipe, so they don't show in the list of running programs.
 - For WebSockets and gRPC, Blood packs and unpacks the messages, and the system carries them over the encrypted connection. [src/pipe.h](../src/pipe.h) has the part that is the same everywhere. Beside it, there is a file for each system: [src/pipe_mac.m](../src/pipe_mac.m), [src/pipe_win.c](../src/pipe_win.c) and [src/pipe_linux.c](../src/pipe_linux.c).
 - [QuickJS](https://bellard.org/quickjs/) runs the scripts, in a small program of its own beside the app. [engine/main.c](../engine/main.c) starts it without files and network, and [engine/pm.js](../engine/pm.js) has the `pm` commands.
 - Blood's `ui` package draws the window. Its lowest layer is Objective-C on the Mac and C on Windows and Linux. [src/window_mac.m](../src/window_mac.m) adds the Settings menu and the double-click on a Mac, sees when the system goes light or dark, and makes shortcuts work with every keyboard layout. [src/field_mouse.blood](../src/field_mouse.blood) selects text in fields with the mouse.
