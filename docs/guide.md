@@ -267,7 +267,7 @@ To restore one, click Restore, pick the file and click Restore again.
 - To give the request or the reply more room, drag the line between them.
 - To change the size of the window, drag its edges.
 
-Each part has a smallest size. The app remembers the sizes in `~/Transfuse/.layout`. To go back to the first ones, close the app and delete that file.
+Each part has a smallest size. The app remembers the sizes in `~/Transfuse/.layout`. On Windows, a window that was maximised opens maximised again. To go back to the first ones, close the app and delete that file.
 
 ## Run a folder
 

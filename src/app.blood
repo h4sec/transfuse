@@ -564,6 +564,8 @@ pub struct App {
     /// The size of the window when it was last looked at, and when it changed, until that is saved.
     window: ui.Size = ui.Size { w: 0.0, h: 0.0 }
     window_ms: Option<u64> = .None
+    /// Whether the window is maximised.
+    large: bool = false
     /// The requests that were sent, the newest last, and whether they are kept.
     past: Vec<transfuse.Sent> = []
     keep_past: bool = true
@@ -3529,18 +3531,21 @@ fn App.load_font(mut s: App, mut w: ui.Window) needs { ui.WindowHost } {
 }
 
 /// Remembers the size of the window once it stays the same for a moment. The size it opened with isn't a choice of the user.
-pub fn App.note_size(mut s: App, w: f32, h: f32, now: u64) needs { std.sys.Fs } {
+/// For a maximised window, this is the size it had before, so that it can go back to it.
+pub fn App.note_size(mut s: App, w: f32, h: f32, large: bool, now: u64) needs { std.sys.Fs } {
     if w < 1.0 || h < 1.0 { return }
-    if !(s.window == ui.Size { w, h }) {
+    let size = if !large { ui.Size { w, h } } else if s.window.w > 0.0 { s.window } else { ui.Size { w: s.layout.w, h: s.layout.h } }
+    if !(s.window == size) || s.large != large {
         if s.window.w > 0.0 { s.window_ms = .Some(now) }
-        s.window = ui.Size { w, h }
+        s.window = size
+        s.large = large
     } else if s.window_ms is .Some(ms) && now >= ms + 500 { s.keep_size() }
 }
 
 pub fn App.keep_size(mut s: App) needs { std.sys.Fs } {
     if s.window_ms is .None { return }
     s.window_ms = .None
-    s.layout = transfuse.Layout { w: s.window.w, h: s.window.h, ..s.layout }
+    s.layout = transfuse.Layout { w: s.window.w, h: s.window.h, large: s.large, ..s.layout }
     if !transfuse.keep_layout(s.folder, s.layout) { s.trouble = "Could not save to ${s.folder}" }
 }
 
@@ -3714,6 +3719,8 @@ pub fn main() -> u8 {
                 r.invalidate(ui.app.MAIN)
             }
             if first { MacWindow.start() }
+            // After the zoom, which makes the window larger.
+            if first && s.layout.large { MacWindow.maximise() }
             // While new keys are pressed, the menu must not take them.
             let keys = s.choices.chords[3]
             if s.catching is .Some(_) { MacWindow.keys(0, false) } else { MacWindow.keys(keys.ch, keys.shift) }
@@ -3746,7 +3753,7 @@ pub fn main() -> u8 {
             let _ = r.with_window(ui.app.MAIN, { mut w => s.letter_w = w.measure_text("00000000000000000000", mono.size_pt, mono.face, "") / 20.0 })
             s.room_w = info.w
             let (now_w, now_h) = (info.w, info.h)
-            if MacWindow.size(mut now_w, mut now_h) { s.note_size(now_w, now_h, transfuse.now_ms()) }
+            if MacWindow.size(mut now_w, mut now_h) { s.note_size(now_w, now_h, MacWindow.maximised(), transfuse.now_ms()) }
             if s.fit() { r.invalidate(ui.app.MAIN) }
         }
         s.keep_size()

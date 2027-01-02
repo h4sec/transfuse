@@ -44,6 +44,8 @@ void transfuse_window_zoom(void) {
 
 void transfuse_window_hold(void) {}
 void transfuse_window_inside(void) {}
+bool transfuse_window_maximised(void) { return false; }
+void transfuse_window_maximise(void) {}
 
 // The zoom doesn't change the size of a Mac window.
 void transfuse_window_fit(float *w, float *h, float zoom) {

@@ -285,6 +285,26 @@ $again = [Win]::Size($p.MainWindowHandle)
 Write-Host "Window: $first, then $sized, and opened again $again. Kept: $(Get-Content "$desk\.layout")"
 if ($first -eq $sized -or $sized -ne $again) { Fail 'remembering the size of the window' }
 
+# A maximised window opens maximised, and goes back to the size it had before. Full screen and minimised don't count.
+function CloseIt($when) { Front; Keys '%{F4}'; if (!(WaitFor { $p.HasExited })) { Fail "closing $when" } }
+[void][Win]::ShowWindow($p.MainWindowHandle, 3); Start-Sleep -Milliseconds 1500
+CloseIt 'a maximised window'
+OpenAgain; Shot maximised
+if (![Win]::IsZoomed($p.MainWindowHandle)) { Fail "opening maximised again, kept: $(Get-Content "$desk\.layout")" }
+[void][Win]::ShowWindow($p.MainWindowHandle, 6); Start-Sleep -Milliseconds 1500
+[void]$p.CloseMainWindow()
+if (!(WaitFor { $p.HasExited })) { Fail 'closing a minimised window' }
+OpenAgain
+if (![Win]::IsZoomed($p.MainWindowHandle)) { Fail "opening maximised after it was minimised, kept: $(Get-Content "$desk\.layout")" }
+[void][Win]::ShowWindow($p.MainWindowHandle, 9); Start-Sleep -Milliseconds 1500
+$back = [Win]::Size($p.MainWindowHandle)
+if ($back -ne $sized) { Fail "going back to $sized after opening maximised, it is $back" }
+Keys '{F11}'; Start-Sleep -Milliseconds 1500
+CloseIt 'a full screen window'
+OpenAgain
+$back = [Win]::Size($p.MainWindowHandle)
+if ([Win]::IsZoomed($p.MainWindowHandle) -or $back -ne $sized) { Fail "opening at $sized again, it is $back" }
+
 # A file that is dragged from another window.
 $file = "$HOME\my $([char]233) file.json"
 Set-Content $file '{"info": {"name": "Dropped"}, "item": [{"name": "Users", "request": "http://a.test/users"}]}'
@@ -369,6 +389,10 @@ Keys '{F11}'; Start-Sleep 1
 OnScreen 'after full screen'
 Keys '%{F4}'
 if (!(WaitFor { $p.HasExited })) { Fail 'closing after a zoom' }
+Set-Content "$desk\.layout" '232 420 880 560 maximised'; Set-Content "$desk\.view" 'zoom 125'
+OpenAgain; Shot maximised-zoom
+if (![Win]::IsZoomed($p.MainWindowHandle) -or !(SendShows)) { Fail 'opening maximised with a zoom' }
+CloseIt 'a maximised window with a zoom'
 if ($outside) { Fail "keeping the window on the screen: $($outside -join ', ')" }
 
 # Updates it the way the app does: the installer starts first, waits for the app to close, and opens the new one.

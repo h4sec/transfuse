@@ -23,13 +23,15 @@ test "the layout is kept" {
         assert layout_in("/box") == Layout {}
         assert keep_layout("/box", Layout { side: 300.0, split: 0.5 })
         assert layout_in("/box") == Layout { side: 300.0, split: 0.5 }
-        for bad in ["", "x y", "300", "-1 500", "300 5000", "99999 500"] {
+        for bad in ["", "x y", "300", "-1 500", "300 5000", "99999 500", "300 500 1400 900 x"] {
             std.sys.Fs.write("/box/.layout", std.bytes.of_str(bad))?
             assert layout_in("/box") == Layout {}
         }
 
         assert keep_layout("/box", Layout { side: 300.0, split: 0.5, w: 1400.0, h: 900.0 })
         assert layout_in("/box") == Layout { side: 300.0, split: 0.5, w: 1400.0, h: 900.0 }
+        assert keep_layout("/box", Layout { side: 300.0, split: 0.5, w: 1400.0, h: 900.0, large: true })
+        assert layout_in("/box") == Layout { side: 300.0, split: 0.5, w: 1400.0, h: 900.0, large: true }
         // A file from before the window's size was in it, sizes that make no sense, and one that is too small.
         let bad: [(str, f32, f32); 4] = [("300 500", 1180.0, 740.0), ("300 500 x 900", 1180.0, 740.0), ("300 500 1400 99999", 1180.0, 740.0), ("300 500 10 10", 820.0, 460.0)]
         for (text, w, h) in bad {
