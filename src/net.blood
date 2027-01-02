@@ -19,7 +19,7 @@ pub struct Reply {
     times: Vec<i64> = []
 }
 
-const AGENT: str = "Transfuse/0.37"
+const AGENT: str = "Transfuse/0.38"
 
 /// Macs and Windows come with curl. The full path keeps another program with that name out.
 fn curl_path() -> str {

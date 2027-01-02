@@ -254,12 +254,13 @@ maximised() { [ "$(xprop -id "$win" _NET_WM_STATE | grep -o MAXIMIZED | wc -l)" 
 full() { xprop -id "$win" _NET_WM_STATE | grep -q FULLSCREEN; }
 is_size() { [ "$(size)" = "$1" ]; }
 close_it() { xdotool windowactivate --sync "$win"; xdotool key --clearmodifiers alt+F4; wait_for closed || fail "closing $1"; }
-xdotool windowstate --add MAXIMIZED_VERT --add MAXIMIZED_HORZ "$win"; wait_for maximised || fail 'maximising the window'
+wmctrl -i -r "$win" -b add,maximized_vert,maximized_horz; wait_for maximised || fail 'maximising the window'
 sleep 1.5; large=$(size); close_it 'a maximised window'
-open_again; shot maximised
+open_again; wait_for maximised || fail 'opening maximised again'
+sleep .5; shot maximised
 echo "Maximised: $large, and opened again $(size). Kept: $(cat "$HOME/team é/.layout")"
-maximised && is_size "$large" || fail 'opening maximised again'
-xdotool windowstate --remove MAXIMIZED_VERT --remove MAXIMIZED_HORZ "$win"
+is_size "$large" || fail 'filling the screen again'
+wmctrl -i -r "$win" -b remove,maximized_vert,maximized_horz
 wait_for is_size "$sized" || fail "going back to $sized after opening maximised, it is $(size)"
 sleep 1.5; xdotool windowactivate --sync "$win"; key F11; wait_for full || fail 'full screen'
 sleep 1.5; close_it 'a full screen window'

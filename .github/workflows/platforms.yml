@@ -55,7 +55,7 @@ jobs:
           # What using the app needs can arrive while the app is being built.
           if [ ${{ matrix.part }} != test ]; then
             nohup sh -c 'sudo -E timeout 240 apt-get install -yq --no-install-recommends --no-upgrade \
-              mesa-vulkan-drivers squashfs-tools rpm desktop-file-utils fuse3 xvfb xauth openbox mutter xwayland x11-utils xdotool xclip zenity python3-gi gir1.2-gtk-3.0 imagemagick fonts-dejavu-core fonts-noto-cjk; echo $? > tools.done' > tools.log 2>&1 &
+              mesa-vulkan-drivers squashfs-tools rpm desktop-file-utils fuse3 xvfb xauth openbox mutter xwayland x11-utils xdotool wmctrl xclip zenity python3-gi gir1.2-gtk-3.0 imagemagick fonts-dejavu-core fonts-noto-cjk; echo $? > tools.done' > tools.log 2>&1 &
           fi
           wait $downloads
           echo "634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab  blood-0.0.30-linux-x86_64.tar.gz" | sha256sum -c
