@@ -767,7 +767,7 @@ The address, the headers and the last message are saved with the request. The me
 
 A folder run leaves WebSockets out, and AI tools can't open them.
 
-`wss://` is encrypted, and the server's certificate is checked. Your system's own programs do this: Perl on a Mac, PowerShell on Windows and OpenSSL on Linux.
+`wss://` is encrypted, and the server's certificate is checked. Your system does this: the Network framework on a Mac, Schannel on Windows and OpenSSL on Linux.
 
 ## gRPC
 
@@ -792,7 +792,7 @@ Headers are sent as metadata. Variables, checks, saved values and sign-ins with 
 - A message that you send can be up to 4 MB, and one that comes up to 64 MB. Compressed messages aren't read.
 - A folder run in the window leaves gRPC out. [`transfuse run`](#run-from-the-command-line) and [AI tools](#use-it-from-ai-tools) can make these calls.
 
-Your system does the encryption and checks the server's certificate: Perl on a Mac, Schannel on Windows and OpenSSL on Linux.
+Your system does the encryption and checks the server's certificate: the Network framework on a Mac, Schannel on Windows and OpenSSL on Linux.
 
 ## Event streams
 
@@ -911,7 +911,7 @@ Postman 12.42.3 and Transfuse, on the same machine for each system. The figures 
 ![Transfuse on Linux](linux.png)
 
 - **Windows** needs Windows 10 or 11 on x64, which come with curl. The app isn't signed, so Windows warns about it.
-- **Linux** needs x64, `curl`, a Vulkan driver, FreeType, HarfBuzz and Fontconfig. Import, Save and choosing files also need `zenity`, and WebSockets and gRPC need `openssl` and `bash`. Text in other languages needs a font that has its letters, such as Noto Sans. For Chinese, Japanese and Korean, use Noto Sans Mono CJK. Colour emoji show as boxes.
+- **Linux** needs x64, `curl`, a Vulkan driver, FreeType, HarfBuzz and Fontconfig. Import, Save and choosing files also need `zenity`, and WebSockets and gRPC with encryption need the OpenSSL library (`libssl`), which most systems have. Text in other languages needs a font that has its letters, such as Noto Sans. For Chinese, Japanese and Korean, use Noto Sans Mono CJK. Colour emoji show as boxes.
 - **On GNOME**, such as in Ubuntu, the app uses X11, because GNOME draws no title bar for it on Wayland. On other desktops with Wayland, it uses Wayland if they draw title bars.
 - **The `.flatpak` and the `.snap`** bring what the app needs, or get it from Flathub and the Snap Store. They can only open files in your home folder and on other disks. The snap can't open hidden files and folders that are directly in your home folder, such as `~/.ssh`. Your requests are in `~/Transfuse`, as with the other packages. In a terminal, the command is `flatpak run com.transfuseapp.Transfuse` or `transfuse`, for example for [AI tools](#use-it-from-ai-tools). The snap can use other disks after `sudo snap connect transfuse:removable-media`.
 - The Platforms workflow on GitHub uses the app on both like a person would. It sends requests, opens a WebSocket, makes gRPC calls, pastes a body, copies a reply, imports a collection through the system's file dialog and checks that closing the window saves. We have not tried it on other Windows or Linux computers.
@@ -1087,8 +1087,7 @@ The code of both sides is in [src/update.blood](../src/update.blood) and [update
 The app's own code is Blood. It relies on these things that are not:
 
 - The system's `curl` program sends the requests. Blood's own TLS is early and unaudited, so it isn't used. The address, headers and body go to curl through a pipe, so they don't show in the list of running programs.
-- For WebSockets, Blood packs and unpacks the messages. A short script in [src/pipe.blood](../src/pipe.blood) carries them over the encrypted connection, in Perl on a Mac and PowerShell on Windows. On Linux, `openssl` and `bash` do it.
-- gRPC works the same way, with Blood's HTTP/2 code. On Windows, PowerShell can't set up encryption for HTTP/2, so the app starts itself once more for it, with [src/pipe_win.c](../src/pipe_win.c).
+- For WebSockets and gRPC, Blood packs and unpacks the messages, and the system carries them over the encrypted connection. [src/pipe.h](../src/pipe.h) has the part that is the same everywhere. Beside it, there is a file for each system: [src/pipe_mac.m](../src/pipe_mac.m), [src/pipe_win.c](../src/pipe_win.c) and [src/pipe_linux.c](../src/pipe_linux.c).
 - [QuickJS](https://bellard.org/quickjs/) runs the scripts, in a small program of its own beside the app. [engine/main.c](../engine/main.c) starts it without files and network, and [engine/pm.js](../engine/pm.js) has the `pm` commands.
 - Blood's `ui` package draws the window. Its lowest layer is Objective-C on the Mac and C on Windows and Linux. [src/window_mac.m](../src/window_mac.m) adds the Settings menu and the double-click on a Mac, sees when the system goes light or dark, and makes shortcuts work with every keyboard layout. [src/field_mouse.blood](../src/field_mouse.blood) selects text in fields with the mouse.
 

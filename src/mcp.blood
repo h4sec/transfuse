@@ -257,7 +257,7 @@ priv fn made_ready(folder: str, title: str, r: Request, carry: Carry, mut asked:
 /// Sends a request and waits for the reply, but not longer than `most` milliseconds.
 priv fn deliver(folder: str, r: Request, way: Result<str, str>, most: u64, exe: Option<str>) -> Result<Reply, str> needs { Keys, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     if is_socket(r.url) { return .Err("This is a WebSocket. Only the user can open it, in Transfuse's window.") }
-    if is_rpc(r.url) { return if exe is .Some(exe) { call_rpc(folder, r, most, exe) } else { .Err("This is a gRPC call, which can't be made here.") } }
+    if is_rpc(r.url) { return if exe is .Some(_) { call_rpc(folder, r, most) } else { .Err("This is a gRPC call, which can't be made here.") } }
     match send_off(folder, r, way) { .Ok(w) => wait_for(move w, most), .Err(why) => .Err(why) }
 }
 

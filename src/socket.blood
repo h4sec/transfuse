@@ -66,7 +66,7 @@ priv fn mask() -> [u8; 4] needs { std.sys.Random } {
     out
 }
 
-pub fn Socket.open(r: Request) -> Result<Socket, str> needs { std.sys.Process, std.sys.Random, std.sys.Clock } {
+pub fn Socket.open(r: Request) -> Result<Socket, str> needs { Keys, std.sys.Random, std.sys.Clock } {
     let made: Result<http.Url, http.WsError> = try http.ws_parse_url(web_form(r.url))
     let .Ok(at) = made else { return .Err("This address isn't right for a WebSocket. It should look like wss://example.com/path") }
     let tls = at.scheme is .Https
@@ -85,19 +85,12 @@ pub fn Socket.open(r: Request) -> Result<Socket, str> needs { std.sys.Process, s
         .Err(.BadHeader { .. }) => return .Err("One of the headers has a character that isn't allowed")
         .Err(_) => return .Err("This address isn't right for a WebSocket. It should look like wss://example.com/path")
     }
-    let pipe: Option<Pipe> = try Pipe.open(at.host, port, tls, false, "")
-    let .Some(pipe) = move pipe else {
-        return .Err(match std.os.target() {
-            .Linux => "Could not start ${if tls { "openssl" } else { "bash" }}. WebSockets need it."
-            .Windows => "Could not start PowerShell. WebSockets need it."
-            _ => "Could not start Perl. WebSockets need it."
-        })
-    }
+    let pipe = Pipe.open(at.host, port, tls, false)
     .Ok(Socket { pipe: move pipe, client: move client, head: std.bytes.Bytes.new(), opened: false, until_ms: now_ms() + OPEN_MS })
 }
 
 /// Sends what waits and takes in what has come, without waiting. Says whether the connection is over.
-pub fn Socket.pump(mut s: Socket, mut news: Vec<News>) -> bool needs { std.sys.Random, std.sys.Clock } {
+pub fn Socket.pump(mut s: Socket, mut news: Vec<News>) -> bool needs { Keys, std.sys.Random, std.sys.Clock } {
     let got = std.bytes.Bytes.new()
     let over = s.pipe.pump(mut got)
     if !s.opened && s.head.len() < HEAD_MAX { s.head.push_bytes(got.view_of()) }
@@ -138,7 +131,7 @@ pub fn Socket.pump(mut s: Socket, mut news: Vec<News>) -> bool needs { std.sys.R
 }
 
 /// Sends what fits for now. Says whether the connection still takes it.
-priv fn Socket.flush(mut s: Socket) -> bool {
+priv fn Socket.flush(mut s: Socket) -> bool needs { Keys } {
     while s.client.has_tx() {
         let n = s.pipe.write(s.client.tx_view())
         let .Some(n) = n else { return false }
@@ -171,13 +164,13 @@ priv fn Socket.trouble(s: Socket, e: http.WsError) -> str {
 pub fn Socket.say(mut s: Socket, text: str) needs { std.sys.Random } { let _: Option<()> = try s.client.send_text(text, mask()) }
 
 /// Says goodbye. `pump` tells when that is done.
-pub fn Socket.close(mut s: Socket) needs { std.sys.Random, std.sys.Clock } {
+pub fn Socket.close(mut s: Socket) needs { Keys, std.sys.Random, std.sys.Clock } {
     let _: Option<()> = try s.client.close(http.WsClose.normal(), mask())
     let _ = s.flush()
     s.until_ms = now_ms() + CLOSE_MS
 }
 
-pub fn Socket.drop(move s: Socket) needs { std.sys.Process } {
+pub fn Socket.drop(move s: Socket) needs { Keys } {
     let Socket { pipe, .. } = move s
     Pipe.drop(move pipe)
 }

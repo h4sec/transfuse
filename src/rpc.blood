@@ -72,8 +72,7 @@ pub linear struct Rpc {
 }
 
 /// Starts a call with `r.body`, or only asks for the methods. With an `api` from before, the server isn't asked about itself again.
-/// `exe` is where this app is.
-pub fn Rpc.open(r: Request, only_ask: bool, api: Option<Api>, exe: str) -> Result<Rpc, str> needs { std.sys.Process, std.sys.Clock } {
+pub fn Rpc.open(r: Request, only_ask: bool, api: Option<Api>) -> Result<Rpc, str> needs { Keys, std.sys.Clock } {
     let (base, path) = split_rpc(web_form(r.url))
     let bad = "This address isn't right for gRPC. It should look like grpcs://example.com/shop.Orders/List"
     let made: Result<http.Url, http.WsError> = try http.ws_parse_url("${if low(base).starts_with("grpcs") { "wss" } else { "ws" }}${base[base.find("://") ?? 0..base.len()]}/")
@@ -89,8 +88,7 @@ pub fn Rpc.open(r: Request, only_ask: bool, api: Option<Api>, exe: str) -> Resul
         for i in 0..value.len() { if value.byte(i) < 32 || value.byte(i) > 126 { return .Err("The header $name has a character that gRPC doesn't allow.") } }
         heads.push((name, value.clone()))
     }
-    let pipe: Option<Pipe> = try Pipe.open(at.host, at.port, tls, true, exe)
-    let .Some(pipe) = move pipe else { return .Err("Could not start ${if WINDOWS { "a second Transfuse" } else if MAC { "Perl" } else if tls { "openssl" } else { "bash" }}. gRPC needs it.") }
+    let pipe = Pipe.open(at.host, at.port, tls, true)
     let out = std.bytes.Bytes.new()
     let c = http.H2Conn.open(.Client, http.H2Config.streaming(), mut out)
     let host = if !named.is_empty() { named } else if at.port == (if tls { 443 } else { 80 }) { at.host.clone() } else { "${at.host}:${at.port}" }
@@ -202,7 +200,7 @@ priv fn Rpc.learn(mut w: Rpc, b: [u8]) -> Option<str> {
 }
 
 /// Sends what waits and takes in what has come, without waiting. Says whether it is over.
-pub fn Rpc.pump(mut w: Rpc, mut news: Vec<RpcNews>) -> bool needs { std.sys.Clock } {
+pub fn Rpc.pump(mut w: Rpc, mut news: Vec<RpcNews>) -> bool needs { Keys, std.sys.Clock } {
     if w.id == 0 { if w.start(mut news) is .Some(why) { news.push(.Failed(why)); return true } }
     let gone = w.pipe.pump(mut w.got)
     if w.got.len() > 0 { w.heard = true; w.until_ms = 0 }
@@ -248,7 +246,7 @@ pub fn Rpc.pump(mut w: Rpc, mut news: Vec<RpcNews>) -> bool needs { std.sys.Cloc
     }
     if broken is .None && gone {
         let why = w.pipe.why()
-        broken = .Some(if w.heard { "The connection was lost" } else if w.pipe.err.len() == 0 { "The server closed the connection without an answer${if w.tls { "" } else { ". Try grpcs:// if it uses encryption" }}" } else { why })
+        broken = .Some(if w.heard { "The connection was lost" } else if w.pipe.said.is_empty() { "The server closed the connection without an answer${if w.tls { "" } else { ". Try grpcs:// if it uses encryption" }}" } else { why })
     }
     if broken is .None && w.until_ms > 0 && now_ms() > w.until_ms { broken = .Some("The server didn't answer within ${OPEN_MS / 1000} seconds") }
     if broken is .Some(why) { news.push(.Failed(why)); return true }
@@ -307,14 +305,14 @@ priv fn Rpc.end(mut w: Rpc, mut news: Vec<RpcNews>) -> bool {
     w.first is .None
 }
 
-pub fn Rpc.drop(move w: Rpc) needs { std.sys.Process } {
+pub fn Rpc.drop(move w: Rpc) needs { Keys } {
     let Rpc { pipe, .. } = move w
     Pipe.drop(move pipe)
 }
 
-/// Makes a whole call for an AI tool, but doesn't wait longer than `most` milliseconds. `exe` is where this app is.
+/// Makes a whole call for an AI tool, but doesn't wait longer than `most` milliseconds.
 /// A call that takes many messages can have them as a list in the body. An address without a method asks what the server offers.
-fn call_rpc(folder: str, r: Request, most: u64, exe: str) -> Result<Reply, str> needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+fn call_rpc(folder: str, r: Request, most: u64) -> Result<Reply, str> needs { Keys, std.sys.Fs, std.sys.Clock } {
     let (base, path) = split_rpc(r.url)
     let method = path[std.num.min(1, path.len())..path.len()].clone()
     while method.ends_with("/") { method = method[0..method.len() - 1].clone() }
@@ -334,7 +332,7 @@ fn call_rpc(folder: str, r: Request, most: u64, exe: str) -> Result<Reply, str> 
         more = list_of(all ?? .Null, "all")
         if !more.is_empty() { r.body = more[0].encode(); let _ = try more.remove(0) }
     }
-    let w = Rpc.open(r, only_ask, api, exe)?
+    let w = Rpc.open(r, only_ask, api)?
     if !only_ask { count_sent(folder) }
     let came: Vec<str> = []
     let size: u64 = 0

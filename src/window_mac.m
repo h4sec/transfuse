@@ -283,7 +283,6 @@ bool transfuse_window_intel(void) {
     size_t size = sizeof arm;
     return sysctlbyname("hw.optional.arm64", &arm, &size, NULL, 0) || !arm;
 }
-int transfuse_window_pipe(const unsigned char *host, size_t n, unsigned port) { return 1; }
 int transfuse_keys_load(const unsigned char *path, size_t n, const unsigned char *pass, size_t pass_n, unsigned char *print, size_t print_n) { return 4; }
 void transfuse_keys_clear(void) {}
 
