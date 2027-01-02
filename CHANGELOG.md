@@ -17,6 +17,7 @@ Transfuse 0.38.0 is faster when you send many requests: they share a connection,
 
 ### Fixed
 
+- **0.38.1:** A window that was maximised when you closed the app opens maximised again, on Mac, Windows and Linux. When you restore it, it goes back to the size it had before. On Windows and Linux, closing the app in full screen no longer changes the size that it opens with. Before, such a window came back as a large normal one, and its earlier size was lost. Thanks to ddatsh for the report.
 - **0.38.0:** Git ignores the history, sign-in tokens, cookies, proxy and certificate settings from the start. The app adds them to the `.gitignore` in the folder with your requests before it writes one of them. Before, it only did that after an import, or when it kept a private value or an unsaved change. So you could commit a token by accident if you shared the folder with git.
 
 ## 2027-01-01
