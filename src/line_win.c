@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <shlwapi.h>
+#pragma comment(lib, "crypt32")
 
 #define MOST ((size_t)256 << 20)
 
@@ -22,6 +23,7 @@ typedef struct Job {
     HINTERNET line, ask;
     Text out, notes, headers, body;
     wchar_t *url, *jar, method[32];
+    char *cert;
     size_t head;
     bool has_body, no_type, follow, report, insecure, only_head, only_https, over, well, stop, late, gone;
     DWORD trouble;
@@ -114,6 +116,7 @@ static void drop(Job *j) {
     free(j->body.at);
     free(j->url);
     free(j->jar);
+    free(j->cert);
     free(j);
 }
 
@@ -243,6 +246,17 @@ static void keep_cookies(Job *j, const char *headers, Bit host, Bit path, bool s
     free(jar.at);
 }
 
+// Keeps the certificate of the server, if this request is encrypted.
+static void keep_cert(Job *j, HINTERNET ask, bool safe) {
+    PCCERT_CONTEXT c = NULL;
+    DWORD n = sizeof c, how = CRYPT_STRING_BASE64HEADER | CRYPT_STRING_NOCR;
+    free(j->cert);
+    j->cert = NULL;
+    if (!safe || !WinHttpQueryOption(ask, WINHTTP_OPTION_SERVER_CERT_CONTEXT, &c, &n) || !c) return;
+    if (CryptBinaryToStringA(c->pbCertEncoded, c->cbCertEncoded, how, NULL, &n) && (j->cert = malloc((size_t)n + 1)) && !CryptBinaryToStringA(c->pbCertEncoded, c->cbCertEncoded, how, j->cert, &n)) { free(j->cert); j->cert = NULL; }
+    CertFreeCertificateContext(c);
+}
+
 // Sends one request and takes in its reply. Gives where a redirect leads to, which has to be freed.
 static bool once_to(Job *j, long *status, wchar_t **to) {
     Place p;
@@ -298,6 +312,7 @@ static bool once_to(Job *j, long *status, wchar_t **to) {
     free(host);
     free(asked);
     if (!came) { SetLastError(why); return false; }
+    if (j->report) keep_cert(j, ask, p.safe);
 
     DWORD code = 0, n = sizeof code, used = 0, used_n = sizeof used;
     WinHttpQueryHeaders(ask, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
@@ -422,6 +437,7 @@ static DWORD WINAPI work(void *job) {
 #define S(t) ((t) > since ? (double)((t) - since) / 1e6 : 0.0)
     n += snprintf(end + n, sizeof end - (size_t)n, "\n%03ld %f %f %f %f %f %f %zu", status, S(now), S(j->found), S(j->linked), j->linked ? S(j->sent) : 0.0, S(j->sent), (double)redirects / 1e6, j->head);
     AcquireSRWLockExclusive(&lock);
+    if (j->cert) add(&j->notes, j->cert, strlen(j->cert));
     add(&j->notes, end, (size_t)n);
     j->well = ok;
     j->over = true;

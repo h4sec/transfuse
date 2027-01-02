@@ -450,6 +450,19 @@ The tab shows the address, every header and the body, with the values of `{{name
 
 WebSockets, gRPC calls and runs of a folder don't have this tab. To get the values as well, click More and choose Copy as curl.
 
+## See the certificate of a server
+
+For a request over `https://`, you can look at the certificate that the server showed.
+
+1. Send the request.
+2. Click Headers beside the reply, and then Certificate at the bottom.
+
+It lists who the certificate is for, who issued it, from when until when it is valid, the names it covers, its key and its fingerprint. Under that is the certificate itself, in the PEM format, for tools such as `openssl x509`. Copy takes all of it.
+
+- **After a redirect,** it is the certificate of the last server.
+- **If the certificate isn't trusted,** there is no reply and no certificate to show. [Send without checking it](#certificates-and-redirects-of-one-request), and then look at it.
+- **Without encryption,** Certificate isn't there. WebSockets, gRPC calls and runs of a folder don't have it either.
+
 ## Check a reply
 
 Click a JSON field in the latest reply and choose Check. Next cycles through suggestions such as type, existence and list length. Edit the text and click Add to keep it. Send again to run the check. Reserved names such as `status` and null values have no suggestions.

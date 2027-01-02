@@ -47,7 +47,7 @@ typedef struct Job {
     curl_mime *form;
     Text out, notes;
     char why[CURL_ERROR_SIZE];
-    bool added, over, well, stop;
+    bool added, over, well, stop, report;
 } Job;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -102,6 +102,34 @@ static void drop(Job *j) {
     j->form = NULL;
 }
 
+// The certificates of servers. Only a new connection tells its own, so they are kept for the requests that share it.
+// Only the thread that sends uses them.
+static struct { char *site, *cert; } seen[32];
+static unsigned next_seen;
+
+static void tell_cert(Job *j) {
+    char *url = NULL;
+    struct curl_certinfo *all = NULL;
+    const char *cert = NULL;
+    C(curl_easy_getinfo)(j->easy, CURLINFO_EFFECTIVE_URL, &url);
+    if (!url || strncasecmp(url, "https://", 8)) return;
+    size_t n = 8 + strcspn(url + 8, "/?#");
+    C(curl_easy_getinfo)(j->easy, CURLINFO_CERTINFO, &all);
+    if (all && all->num_of_certs > 0) { for (struct curl_slist *l = all->certinfo[0]; l; l = l->next) { if (!strncmp(l->data, "Cert:", 5)) cert = l->data + 5; } }
+    unsigned i = 0;
+    while (i < 32 && !(seen[i].site && strlen(seen[i].site) == n && !strncasecmp(seen[i].site, url, n))) i++;
+    if (cert) {
+        if (i == 32) i = next_seen++ % 32;
+        free(seen[i].site);
+        free(seen[i].cert);
+        seen[i].site = strndup(url, n);
+        seen[i].cert = strdup(cert);
+    }
+    if (!j->report || i == 32 || !seen[i].cert) return;
+    tell(j, &j->notes, seen[i].cert, strlen(seen[i].cert));
+    tell(j, &j->notes, "\n", 1);
+}
+
 // What `curl` would write at the end. Blood reads it in `Reply.of`.
 static void finish(Job *j, CURLcode code) {
     char end[CURL_ERROR_SIZE + 400];
@@ -112,6 +140,7 @@ static void finish(Job *j, CURLcode code) {
     C(curl_easy_getinfo)(j->easy, CURLINFO_RESPONSE_CODE, &status);
     C(curl_easy_getinfo)(j->easy, CURLINFO_HEADER_SIZE, &head);
     for (int i = 0; i < 6; i++) C(curl_easy_getinfo)(j->easy, times[i], &t[i]);
+    tell_cert(j);
     if (code) n = (size_t)snprintf(end, sizeof end, "curl: (%d) %s\n", code, j->why[0] ? j->why : C(curl_easy_strerror)(code));
     n += (size_t)snprintf(end + n, sizeof end - n, "\n%03ld %f %f %f %f %f %f %ld", status, t[0], t[1], t[2], t[3], t[4], t[5], head);
     C(curl_multi_remove_handle)(multi, j->easy);
@@ -247,7 +276,7 @@ static CURLcode set(Job *j, const char *k, char *v, size_t n) {
     if (is(k, "cert-type")) return SET(CURLOPT_SSLCERTTYPE, v);
     if (is(k, "key")) return SET(CURLOPT_SSLKEY, v);
     if (is(k, "pass")) return SET(CURLOPT_KEYPASSWD, v);
-    if (is(k, "verbose")) { SET(CURLOPT_DEBUGFUNCTION, on_report); SET(CURLOPT_DEBUGDATA, j); return SET(CURLOPT_VERBOSE, 1L); }
+    if (is(k, "verbose")) { j->report = true; SET(CURLOPT_DEBUGFUNCTION, on_report); SET(CURLOPT_DEBUGDATA, j); return SET(CURLOPT_VERBOSE, 1L); }
     if (is(k, "insecure")) { SET(CURLOPT_SSL_VERIFYHOST, 0L); return SET(CURLOPT_SSL_VERIFYPEER, 0L); }
     if (is(k, "header")) {
         struct curl_slist *all = C(curl_slist_append)(j->headers, v);
@@ -322,6 +351,7 @@ long long transfuse_keys_send(const unsigned char *text, size_t n) {
     SET(CURLOPT_TCP_KEEPALIVE, 1L);
     // Requests that start together share a connection, if the server can do that.
     SET(CURLOPT_PIPEWAIT, 1L);
+    SET(CURLOPT_CERTINFO, 1L);
     SET(CURLOPT_ERRORBUFFER, j->why);
     SET(CURLOPT_WRITEFUNCTION, on_body);
     SET(CURLOPT_WRITEDATA, j);

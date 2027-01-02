@@ -303,7 +303,7 @@ priv fn window(s: App, mut v: ui.View<Msg>) {
                 v.col("answer", ui.Box { w: .Fixed(main_w - half - 1.0), h: .Fill }) { mut v =>
                     v.row("bar", bar_box(p, mut v)) { mut v =>
                         tab(p, mut v, "reply", if s.on_socket() || (s.on_rpc() && s.reply.lang == "log") { "Messages" } else { "Reply" }, .Reply, s.shown(), near)
-                        tab(p, mut v, "head", "Headers", .ReplyHead, s.shown(), near)
+                        tab(p, mut v, "head", "Headers", .ReplyHead, if s.shown() is .Cert { .ReplyHead } else { s.shown() }, near)
                         if !s.on_socket() && !s.on_rpc() { tab(p, mut v, "sent", "Sent", .Sent, s.shown(), near); tab(p, mut v, "example", "Example", .Example, s.shown(), near) }
                         // A small window has no room for it.
                         if !s.on_socket() && !s.on_rpc() && main_w - half - 1.0 >= CONSOLE_W { tab(p, mut v, "console", "Console", .Console, s.shown(), near) }
@@ -1401,7 +1401,7 @@ priv fn answer(s: App, mut v: ui.View<Msg>, w: f32, h: f32) {
         let style = v.style(ui.Style { color: .Some(rgb(p.amber)), font: ui.Font.sized(12.0, ui.FACE_MEDIUM), pad: ui.Insets.xy(12.0, 5.0) })
         v.text_box("previous", "Request changed. Send again to refresh.", .Fill, .Fixed(notice), style)
     }
-    let foot: f32 = if s.displayed() is .Reply && s.has_looks() { LOOKS_H } else { 0.0 }
+    let foot: f32 = if (s.displayed() is .Reply && s.has_looks()) || ((s.shown() is .ReplyHead || s.shown() is .Cert) && !s.cert.text.is_empty()) { LOOKS_H } else { 0.0 }
     let comparison = if s.shown() is .Reply && s.pin is .Some(pin) { compare_replies(s, mut v, pin, r, w) } else { 0.0 }
     if s.displayed() is .Pinned || s.displayed() is .Diff {
         let which = s.displayed()
@@ -1428,6 +1428,13 @@ priv fn answer(s: App, mut v: ui.View<Msg>, w: f32, h: f32) {
         }
     }
     if foot == 0.0 { return }
+    if !(s.shown() is .Reply) {
+        v.row("parts", ui.Box { h: .Fixed(foot), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: .Some(rgb(p.panel)), pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+            tab(p, mut v, "headers", "Headers", .ReplyHead, s.shown(), 8.0)
+            tab(p, mut v, "certificate", "Certificate", .Cert, s.shown(), 8.0)
+        }
+        return
+    }
     v.row("looks", ui.Box { h: .Fixed(foot), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: .Some(rgb(p.panel)), pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
         for (label, look) in [("Formatted", transfuse.Look.Formatted), ("Raw", transfuse.Look.Raw), ("Hex", transfuse.Look.Hex), ("Base64", transfuse.Look.Base64)] {
             let on = s.looks() == look

@@ -15,6 +15,8 @@ pub struct Reply {
     rpc: str = ""
     /// The headers of the requests, if curl was told to report them.
     sent: str = ""
+    /// The certificate of the server in the PEM format, if curl was told to report.
+    cert: str = ""
     /// When the name was known, the connection was made and encrypted, and the first byte came. Then how long redirects took.
     times: Vec<i64> = []
 }
@@ -201,10 +203,10 @@ fn take_headers(notes: str, mut body: Vec<u8>) -> str {
 /// Reads what curl wrote beside the body: the headers, a message if it failed, and a last line
 /// with the status, the seconds it took and the size of the headers.
 pub fn Reply.of(ok: bool, notes: str, move body: Vec<u8>) -> Reply {
-    let (sent, notes) = apart(notes)
+    let (sent, notes, cert) = apart(notes)
     let lines = notes.split("\n")
     let last = lines[lines.len() - 1].split(" ")
-    let r = Reply { sent }
+    let r = Reply { sent, cert }
     if last.len() == 3 || last.len() == 8 {
         let status: Option<i64> = try std.num.parse_i64(last[0])
         r.status = status ?? 0

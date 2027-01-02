@@ -1,0 +1,155 @@
+/// The certificate that a server showed, as text to read.
+namespace transfuse
+
+/// The first and the last line of a certificate in the PEM format.
+const CERT_TOP: str = "-----BEGIN CERTIFICATE-----"
+const CERT_END: str = "-----END CERTIFICATE-----"
+
+/// A value in a certificate: its kind, and where it starts and ends. Certificates are in the DER format.
+priv struct Der { kind: u8, at: u64, end: u64 }
+
+/// The value at `at`, which has to end before `end`.
+priv fn der(b: Vec<u8>, at: u64, end: u64) -> Option<Der> {
+    if end > b.len() || at + 2 > end { return .None }
+    let n = b[at + 1].to_u64()
+    let from_ = at + 2
+    if n >= 128 {
+        let many = n - 128
+        if many == 0 || many > 3 || from_ + many > end { return .None }
+        n = 0
+        for i in 0..many { n = n * 256 + b[from_ + i].to_u64() }
+        from_ += many
+    }
+    if from_ + n > end { return .None }
+    .Some(Der { kind: b[at], at: from_, end: from_ + n })
+}
+
+/// The values inside another one, up to the first that can't be read.
+priv fn inside(b: Vec<u8>, d: Der) -> Vec<Der> {
+    let out: Vec<Der> = []
+    let at = d.at
+    while at < d.end {
+        let .Some(one) = der(b, at, d.end) else { break }
+        at = one.end
+        out.push(one)
+    }
+    out
+}
+
+priv fn der_hex(b: Vec<u8>, d: Der) -> str { std.enc.hex_str(b.view_of()[d.at..d.end]) }
+
+/// Text in a certificate. A line break in it could pass for another line of ours.
+priv fn der_text(b: Vec<u8>, d: Der) -> str {
+    let out = ""
+    for c in std.text.from_utf8_lossy(b.view_of()[d.at..d.end]).chars() { if c >= ' ' { out.push(std.text.from_scalar(c)) } }
+    out
+}
+
+/// Who it is, such as `C=US, O=Google Trust Services, CN=WR2`.
+priv fn who(b: Vec<u8>, d: Der) -> str {
+    let out: Vec<str> = []
+    for set in inside(b, d) {
+        for pair in inside(b, set) {
+            let two = inside(b, pair)
+            if two.len() < 2 { continue }
+            let name = match der_hex(b, two[0]) { "550403" => "CN", "550406" => "C", "550407" => "L", "550408" => "ST", "55040a" => "O", "55040b" => "OU", _ => continue }
+            out.push("$name=${der_text(b, two[1])}")
+        }
+    }
+    std.text.join(out, ", ")
+}
+
+/// A time such as `270222083359Z`, or with four digits for the year.
+priv fn when(b: Vec<u8>, d: Der) -> str {
+    let t = der_text(b, d)
+    if d.kind == 23 { t = "${if t < "50" { "20" } else { "19" }}$t" }
+    if t.len() != 15 { return t }
+    for i in 0..14 { if t.byte(i) < 48 || t.byte(i) > 57 { return t } }
+    "${t[0..4]}-${t[4..6]}-${t[6..8]} ${t[8..10]}:${t[10..12]}:${t[12..14]} UTC"
+}
+
+/// The names and addresses it is for.
+priv fn cert_names(b: Vec<u8>, list: Der) -> str {
+    let out: Vec<str> = []
+    for d in inside(b, list) {
+        if d.kind == 130 { out.push(der_text(b, d)) }
+        if d.kind != 135 { continue }
+        let n = d.end - d.at
+        let parts: Vec<str> = []
+        if n == 4 { for i in d.at..d.end { parts.push("${b[i]}") } }
+        if n == 16 { for i in 0..8 { parts.push(std.enc.hex_str(b.view_of()[d.at + i * 2..d.at + i * 2 + 2])) } }
+        if !parts.is_empty() { out.push(std.text.join(parts, if n == 4 { "." } else { ":" })) }
+    }
+    std.text.join(out, ", ")
+}
+
+priv fn key_kind(b: Vec<u8>, d: Der) -> str {
+    let two = inside(b, d)
+    if two.len() < 2 { return "" }
+    let kind = inside(b, two[0])
+    if kind.is_empty() { return "" }
+    match der_hex(b, kind[0]) {
+        "2a864886f70d010101" => {
+            // The bits start with how many of them aren't used, and then hold two numbers.
+            let .Some(pair) = der(b, two[1].at + 1, two[1].end) else { return "RSA" }
+            let .Some(n) = der(b, pair.at, pair.end) else { return "RSA" }
+            let zero: u64 = if n.end > n.at && b[n.at] == 0 { 1 } else { 0 }
+            "RSA, ${(n.end - n.at - zero) * 8} bits"
+        }
+        "2a8648ce3d0201" => match if kind.len() > 1 { der_hex(b, kind[1]) } else { "" } { "2a8648ce3d030107" => "ECDSA, P-256", "2b81040022" => "ECDSA, P-384", "2b81040023" => "ECDSA, P-521", _ => "ECDSA" }
+        "2b6570" => "Ed25519"
+        _ => ""
+    }
+}
+
+priv fn signed_with(id: str) -> str {
+    match id {
+        "2a864886f70d010105" => "SHA-1 with RSA", "2a864886f70d01010b" => "SHA-256 with RSA", "2a864886f70d01010c" => "SHA-384 with RSA", "2a864886f70d01010d" => "SHA-512 with RSA"
+        "2a864886f70d01010a" => "RSA-PSS", "2a8648ce3d040302" => "SHA-256 with ECDSA", "2a8648ce3d040303" => "SHA-384 with ECDSA", "2a8648ce3d040304" => "SHA-512 with ECDSA", "2b6570" => "Ed25519"
+        _ => ""
+    }
+}
+
+/// `0a1b` as `0A:1B`.
+priv fn pairs(hex: str) -> str {
+    let out = ""
+    for i in 0..hex.len() {
+        if i > 0 && i % 2 == 0 { out.push(":") }
+        let c = hex[i..i + 1]
+        out.push(match c { "a" => "A", "b" => "B", "c" => "C", "d" => "D", "e" => "E", "f" => "F", _ => c })
+    }
+    out
+}
+
+/// What is in a certificate, and then the certificate itself. One that can't be read shows as it is.
+pub fn cert_text(pem: str) -> str {
+    if pem.is_empty() { return "" }
+    let raw: Option<Vec<u8>> = try std.enc.base64_decode_vec(std.bytes.of_str(pem.replace(CERT_TOP, "").replace(CERT_END, "").replace("\r", "").replace("\n", "")), .Standard)
+    let .Some(b) = raw else { return pem.clone() }
+    let .Some(whole) = der(b, 0, b.len()) else { return pem.clone() }
+    let .Some(main) = der(b, whole.at, whole.end) else { return pem.clone() }
+    let all = inside(b, main)
+    // The first version has no number.
+    let k: u64 = if !all.is_empty() && all[0].kind == 160 { 1 } else { 0 }
+    if all.len() < k + 6 { return pem.clone() }
+    let names = ""
+    for d in all {
+        if d.kind != 163 { continue }
+        for list in inside(b, d) { for one in inside(b, list) {
+            let has = inside(b, one)
+            if has.len() < 2 || der_hex(b, has[0]) != "551d11" { continue }
+            let last = has[has.len() - 1]
+            if der(b, last.at, last.end) is .Some(d) { names = cert_names(b, d) }
+        } }
+    }
+    let times = inside(b, all[k + 3])
+    let sign = inside(b, all[k + 1])
+    let out = ""
+    for (name, value) in [
+        ("Issued to", who(b, all[k + 4])), ("Issued by", who(b, all[k + 2]))
+        ("Valid from", if times.len() > 1 { when(b, times[0]) } else { "" }), ("Valid until", if times.len() > 1 { when(b, times[1]) } else { "" })
+        ("Names", names), ("Key", key_kind(b, all[k + 5])), ("Signature", if sign.is_empty() { "" } else { signed_with(der_hex(b, sign[0])) })
+        ("Serial number", pairs(der_hex(b, all[k]))), ("SHA-256 fingerprint", pairs(std.enc.hex_str(std.crypto.sha256(b))))
+    ] { if !value.is_empty() { out.push("$name: $value\n") } }
+    "$out\n$pem"
+}
