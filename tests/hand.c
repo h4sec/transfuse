@@ -6,7 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 static void send(CGEventRef e, CGEventFlags f) { CGEventSetFlags(e, f); CGEventPost(kCGHIDEventTap, e); CFRelease(e); usleep(60000); }
-// hand window PID | hand click X Y | hand drag X Y X2 | hand layout [NAME] | hand switch | hand type ASCII | hand key CODE [cmd] [shift]
+// hand window PID | hand click X Y | hand double X Y | hand drag X Y X2 | hand layout [NAME] | hand switch | hand type ASCII | hand key CODE [cmd] [shift]
 int main(int n, char **v) {
     if (!strcmp(v[1], "window")) {
         CFArrayRef all = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0);
@@ -23,6 +23,16 @@ int main(int n, char **v) {
         CGPoint p = CGPointMake(atof(v[2]), atof(v[3]));
         CGEventType t[] = {kCGEventMouseMoved, kCGEventLeftMouseDown, kCGEventLeftMouseUp};
         for (int i = 0; i < 3; i++) send(CGEventCreateMouseEvent(0, t[i], p, kCGMouseButtonLeft), 0);
+        return 0;
+    }
+    if (!strcmp(v[1], "double")) {
+        CGPoint p = CGPointMake(atof(v[2]), atof(v[3]));
+        send(CGEventCreateMouseEvent(0, kCGEventMouseMoved, p, kCGMouseButtonLeft), 0);
+        for (int i = 2; i < 6; i++) {
+            CGEventRef e = CGEventCreateMouseEvent(0, i % 2 ? kCGEventLeftMouseUp : kCGEventLeftMouseDown, p, kCGMouseButtonLeft);
+            CGEventSetIntegerValueField(e, kCGMouseEventClickState, i / 2);
+            send(e, 0);
+        }
         return 0;
     }
     if (!strcmp(v[1], "drag")) {

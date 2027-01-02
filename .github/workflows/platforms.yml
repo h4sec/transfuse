@@ -141,6 +141,7 @@ jobs:
           python3 tests/cli.py build/transfuse-linux-x86_64.AppImage
           xvfb-run -a -s '-screen 0 1280x800x24' bash tests/drive-linux.sh /usr/bin/transfuse "$PWD/build/linux"
           dbus-run-session -- /usr/bin/python3 tests/title-bar.py "$PWD/build/linux-title-bar.png" /usr/bin/transfuse
+          dbus-run-session -- /usr/bin/python3 tests/wayland-maximised.py /usr/bin/transfuse
           sudo apt-get remove -yq transfuse
           [ ! -e /usr/bin/transfuse ] && [ ! -e /usr/lib/transfuse ]
           # The .rpm answers the commands on Fedora, and goes away again. Fedora has no window here.

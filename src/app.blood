@@ -3531,13 +3531,12 @@ fn App.load_font(mut s: App, mut w: ui.Window) needs { ui.WindowHost } {
 }
 
 /// Remembers the size of the window once it stays the same for a moment. The size it opened with isn't a choice of the user.
-/// For a maximised window, this is the size it had before, so that it can go back to it.
+/// A maximised window keeps the size from before, so that it can go back to it.
 pub fn App.note_size(mut s: App, w: f32, h: f32, large: bool, now: u64) needs { std.sys.Fs } {
     if w < 1.0 || h < 1.0 { return }
-    let size = if !large { ui.Size { w, h } } else if s.window.w > 0.0 { s.window } else { ui.Size { w: s.layout.w, h: s.layout.h } }
-    if !(s.window == size) || s.large != large {
+    if !(s.window == ui.Size { w, h }) || s.large != large {
         if s.window.w > 0.0 { s.window_ms = .Some(now) }
-        s.window = size
+        s.window = ui.Size { w, h }
         s.large = large
     } else if s.window_ms is .Some(ms) && now >= ms + 500 { s.keep_size() }
 }
@@ -3545,7 +3544,7 @@ pub fn App.note_size(mut s: App, w: f32, h: f32, large: bool, now: u64) needs { 
 pub fn App.keep_size(mut s: App) needs { std.sys.Fs } {
     if s.window_ms is .None { return }
     s.window_ms = .None
-    s.layout = transfuse.Layout { w: s.window.w, h: s.window.h, large: s.large, ..s.layout }
+    s.layout = if s.large { transfuse.Layout { large: true, ..s.layout } } else { transfuse.Layout { w: s.window.w, h: s.window.h, large: false, ..s.layout } }
     if !transfuse.keep_layout(s.folder, s.layout) { s.trouble = "Could not save to ${s.folder}" }
 }
 
@@ -3670,6 +3669,7 @@ pub fn main() -> u8 {
         let (open_w, open_h) = (s.layout.w, s.layout.h)
         MacWindow.fit(mut open_w, mut open_h, s.zoom())
         let first = true
+        let grow = s.layout.large
         let mouse = FieldMouse {}
         let zoom: u64 = 100
         let font = ""
@@ -3719,8 +3719,10 @@ pub fn main() -> u8 {
                 r.invalidate(ui.app.MAIN)
             }
             if first { MacWindow.start() }
-            // After the zoom, which makes the window larger.
-            if first && s.layout.large { MacWindow.maximise() }
+            // After the zoom, which makes the window larger. Linux has to show it at that size first, or it can't go back to it.
+            if grow && running {
+                if first && transfuse.LINUX { r.invalidate(ui.app.MAIN) } else { grow = false; MacWindow.maximise() }
+            }
             // While new keys are pressed, the menu must not take them.
             let keys = s.choices.chords[3]
             if s.catching is .Some(_) { MacWindow.keys(0, false) } else { MacWindow.keys(keys.ch, keys.shift) }

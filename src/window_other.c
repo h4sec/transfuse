@@ -359,9 +359,6 @@ long long transfuse_keys_utf8(const unsigned char *name, size_t name_n, const un
 }
 #else
 void transfuse_window_fit(float *w, float *h, float zoom) {}
-bool transfuse_window_size(float *w, float *h) { return true; }
-bool transfuse_window_maximised(void) { return false; }
-void transfuse_window_maximise(void) {}
 void transfuse_window_hold(void) {}
 void transfuse_window_inside(void) {}
 int transfuse_keys_load(const unsigned char *path, size_t n, const unsigned char *pass, size_t pass_n, unsigned char *print, size_t print_n) { return 4; }
@@ -409,6 +406,20 @@ int transfuse_window_path(unsigned char *out, size_t n) {
 }
 // See Picker.ask_theme in src/pick.blood.
 bool transfuse_window_light(void) { return false; }
+
+// Blood's window calls this when it changes, after the changes in tools/drop.
+static void *shell;
+static void (*maximiser)(void *shell);
+static bool large, full;
+void transfuse_window_state(void *is, void (*maximise)(void *shell), bool is_large, bool is_full) {
+    shell = is;
+    maximiser = maximise;
+    large = is_large;
+    full = is_full;
+}
+bool transfuse_window_size(float *w, float *h) { return !full; }
+bool transfuse_window_maximised(void) { return large; }
+void transfuse_window_maximise(void) { if (maximiser) maximiser(shell); }
 
 // Dragging a file onto the window. Blood's window calls the next two, after the changes in tools/drop.
 #include <stdio.h>

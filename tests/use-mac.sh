@@ -107,9 +107,12 @@ click 700 66
 type ?changed=1
 key 12 q cmd
 STEPS
-open -g -n --env HOME="$home" --env STEPS="$home/steps" --env DYLD_INSERT_LIBRARIES="$home/inside.dylib" "$app"
-wait_for pgrep -f "$app/Contents/MacOS/transfuse" || fail opening
-pid=$(pgrep -nf "$app/Contents/MacOS/transfuse")
+start() {
+    open -g -n --env HOME="$home" --env STEPS="$home/steps" --env DYLD_INSERT_LIBRARIES="$home/inside.dylib" "$app"
+    wait_for pgrep -f "$app/Contents/MacOS/transfuse" || fail opening
+    pid=$(pgrep -nf "$app/Contents/MacOS/transfuse")
+}
+start
 for name in open sent run word typed stream checks live closed history settings light-settings light over dropped; do
     wait_for test -f "$home/$name" || fail "reaching $name"
     # Only the app's own window. It needs the Screen Recording permission, and the test goes on without it.
@@ -126,4 +129,11 @@ echo "$(seen)"
 [ "$(wc -l < "$box/.history")" -eq 6 ] || fail 'keeping the history'
 [ -f "$box/Dropped/Users.http" ] || fail 'importing a file that was dropped on the window'
 grep -rq 'changed=1' "$box" || fail 'saving on close'
+# A window that is zoomed opens that way again, and goes back to the size it had.
+printf '%s\n' 'double 120 20' 'wait 1' 'key 12 q cmd' > "$home/steps"
+start; wait_for closed || fail 'closing a zoomed window'
+printf '%s\n' "frame $home/size4" 'double 120 20' 'wait 1' "frame $home/size5" 'key 12 q cmd' > "$home/steps"
+start; wait_for closed || fail 'closing after a zoomed window'
+echo "Window: $(cat "$home/size1"), zoomed $(cat "$home/size2"), opened again $(cat "$home/size4"), then $(cat "$home/size5"). Kept: $(cat "$box/.layout")"
+[ "$(cat "$home/size4")" = "$(cat "$home/size2")" ] && [ "$(cat "$home/size5")" = "$(cat "$home/size1")" ] || fail 'opening a zoomed window again'
 echo "RESULT everything worked"

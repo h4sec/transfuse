@@ -1,6 +1,6 @@
 --- a/wayland_linux.c
 +++ b/wayland_linux.c
-@@ -346,11 +346,44 @@
+@@ -346,11 +346,45 @@
      if (ml == 0u || ml >= dst_cap) return;
      memcpy(dst, mime, ml + 1u);
      *rank_io = rk;
@@ -9,6 +9,7 @@
 +// In Transfuse's src/window_other.c.
 +bool transfuse_window_drag(const char *list, size_t n);
 +void transfuse_window_drop(void);
++void transfuse_window_state(void *shell, void (*maximise)(void *shell), bool large, bool full);
 +
 +// The last offer that has files. They are asked for a few times, because the other app can be slow.
 +#define DRAG_FILES "text/uri-list"
@@ -45,7 +46,7 @@
      uint64_t tok = wl_clip_parse_self_mime(mime);
      for (uint32_t i = 0u; i < WL_CLIP_PENDING_CAP; i++) {
          if (cs->pending_offers[i].offer == offer) {
-@@ -417,6 +450,9 @@
+@@ -417,6 +451,9 @@
      if (id) {
          (void)wl_clip_take_pending(cs, id, NULL, NULL, NULL);
          wl_data_offer_accept(id, ser, NULL);
@@ -55,7 +56,7 @@
      }
  }
  
-@@ -426,12 +462,18 @@
+@@ -426,12 +463,18 @@
      if (cs && cs->dnd_offer) {
          wl_data_offer_destroy(cs->dnd_offer);
          cs->dnd_offer = NULL;
@@ -67,19 +68,43 @@
 -    (void)d; (void)dev; (void)tm; (void)x; (void)y;
 +    (void)dev; (void)tm; (void)x; (void)y;
 +    if (d) drag_look((WlClipState *)d);
-+}
+ }
+-static void wl_clip_dd_drop(void *d, struct wl_data_device *dev) { (void)d; (void)dev; }
 +static void wl_clip_dd_drop(void *d, struct wl_data_device *dev) {
 +    transfuse_window_drop();
 +    wl_clip_dd_leave(d, dev);
- }
--static void wl_clip_dd_drop(void *d, struct wl_data_device *dev) { (void)d; (void)dev; }
++}
  
  static void wl_clip_dd_selection(void *d, struct wl_data_device *dev, struct wl_data_offer *id) {
      (void)dev;
-@@ -1195,6 +1237,17 @@ UI_LINUX_INTERNAL void teardown_wayland(LinuxShell *s) {
-     s->rep_active = false;
+@@ -1213,6 +1256,13 @@
+         resize_gpu_for_shell(s);
+         if (!s->wl_exact_oversize) ui_linux_request_repaint(s);
+     }
++}
++
++static void large_ask(void *shell) {
++    LinuxShell *s = shell;
++    if (!s->xdg_top || s->dead) return;
++    xdg_toplevel_set_maximized(s->xdg_top);
++    (void)wl_display_flush(s->wl_dpy);
  }
  
+ static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
+@@ -1226,6 +1276,7 @@
+         s, aw, ah, s->pending_fixed, s->pending_exact,
+         (uint32_t)aw, (uint32_t)ah, s->pending_fixed, s->pending_fixed
+     );
++    transfuse_window_state(s, large_ask, s->pending_exact, s->fullscreen);
+ }
+ static const struct xdg_surface_listener surf_l = { .configure = surf_configure };
+ 
+@@ -1682,6 +1733,17 @@
+     if (s->xkb_map) { xkb_keymap_unref(s->xkb_map); s->xkb_map = NULL; }
+     s->configured = false;
+     s->rep_active = false;
++}
++
 +// GNOME draws no title bar for a window on Wayland, and neither does this file (anomalyco/blood#13425). Such a window
 +// can't be moved, resized or closed with the mouse. GNOME does draw one for a window on X11, which it runs too.
 +static bool x11_answers(void) {
@@ -89,12 +114,10 @@
 +    bool ok = !xcb_connection_has_error(c);
 +    xcb_disconnect(c);
 +    return ok;
-+}
-+
+ }
+ 
  UI_LINUX_INTERNAL bool open_wayland(LinuxShell *s) {
-     uint32_t init_w = s->w_pt, init_h = s->h_pt;
-     int32_t init_rate = s->rep_rate, init_delay = s->rep_delay_ms;
-@@ -1209,6 +1262,7 @@ UI_LINUX_INTERNAL bool open_wayland(LinuxShell *s) {
+@@ -1698,6 +1760,7 @@
      if (wl_registry_add_listener(s->wl_reg, &reg_l, reg) < 0) { free(reg); goto fail; }
      if (wl_display_roundtrip(s->wl_dpy) < 0 || wl_display_roundtrip(s->wl_dpy) < 0) goto fail;
      if (!s->wl_comp || (!reg->manager && !s->xdg_base)) goto fail;
@@ -102,3 +125,11 @@
      int32_t sc = 1;
      if (s->wl_comp_ver >= 3u) {
          for (uint32_t i = 0; i < s->out_n; i++) if (s->out_scale[i] > sc) sc = s->out_scale[i];
+@@ -1937,6 +2000,7 @@
+     // A shown window leaves the state it is in, so a refused request can be made again. A hidden one
+     // has no toplevel: showing it asks for the state kept here.
+     s->fullscreen = s->xdg_top ? !s->acked_full : !s->fullscreen;
++    transfuse_window_state(s, large_ask, s->acked_exact, s->fullscreen);
+     if (!s->xdg_top) return 1;
+     if (s->fullscreen) xdg_toplevel_set_fullscreen(s->xdg_top, NULL);
+     else xdg_toplevel_unset_fullscreen(s->xdg_top);

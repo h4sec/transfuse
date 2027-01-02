@@ -44,8 +44,6 @@ void transfuse_window_zoom(void) {
 
 void transfuse_window_hold(void) {}
 void transfuse_window_inside(void) {}
-bool transfuse_window_maximised(void) { return false; }
-void transfuse_window_maximise(void) {}
 
 // The zoom doesn't change the size of a Mac window.
 void transfuse_window_fit(float *w, float *h, float zoom) {
@@ -61,6 +59,10 @@ bool transfuse_window_size(float *w, float *h) {
     *w = size.width, *h = size.height;
     return true;
 }
+
+// A double-click on the top of the window does this, and so does the green button with Option.
+bool transfuse_window_maximised(void) { return window().isZoomed; }
+void transfuse_window_maximise(void) { if (!window().isZoomed) [window() zoom:nil]; }
 
 // The window keeps presses in its title bar to itself, so that it can be dragged. This only looks at them.
 static void look(NSEvent *e) {

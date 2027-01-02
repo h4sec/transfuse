@@ -206,9 +206,13 @@ test "the size of the window is kept once it stays the same" {
 test "a maximised window opens maximised, and keeps the size it had before" {
     provide { std.sys.MemFs } {
         let r = rig()
+        r.s.note_size(1180.0, 740.0, false, 0)
         r.s.note_size(1000.0, 600.0, false, 1000)
-        r.s.note_size(1920.0, 1040.0, true, 2000)
-        r.s.note_size(1920.0, 1040.0, true, 2500)
+        r.s.note_size(1000.0, 600.0, false, 1500)
+        // Some systems tell the new size first.
+        r.s.note_size(1920.0, 1040.0, false, 2000)
+        r.s.note_size(1920.0, 1040.0, true, 2001)
+        r.s.note_size(1920.0, 1040.0, true, 2501)
         let kept = transfuse.Layout { w: 1000.0, h: 600.0, large: true }
         assert transfuse.layout_in("/box") == kept
 
