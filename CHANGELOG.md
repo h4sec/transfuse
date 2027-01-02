@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **0.38.0:** A window that was maximised when you closed the app opens maximised again, on Mac, Windows and Linux. When you restore it, it goes back to the size it had before. On Windows and Linux, closing the app in full screen no longer changes the size that it opens with. Before, such a window came back as a large normal one, and its earlier size was lost. Thanks to ddatsh for the report.
+- **0.38.1:** A window that was maximised when you closed the app opens maximised again, on Mac, Windows and Linux. When you restore it, it goes back to the size it had before. On Windows and Linux, closing the app in full screen no longer changes the size that it opens with. Before, such a window came back as a large normal one, and its earlier size was lost. Thanks to ddatsh for the report.
 
 ## 2027-01-01
 
