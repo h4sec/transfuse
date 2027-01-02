@@ -402,6 +402,8 @@ Under a reply, choose how to show it. The request isn't sent again.
 
 Click a field in an unfiltered JSON reply up to 1 MB to copy its path or value. For simple paths you can also filter the reply or click Variable and name a rule for future sends. Done closes the actions.
 
+If the value is Base64 with text in it, click **Decode** to read that text under the reply. JSON, XML and HTML in it are laid out. Copy beside it takes only the decoded text. When the whole reply is Base64, click anywhere in it. Decode doesn't show for Base64 of an image or another file. Save and Copy above the reply still use the reply as it came.
+
 To see only a part of a JSON reply, type its path in Filter, beside these:
 
 - `users[0].name` is the name of the first user.
