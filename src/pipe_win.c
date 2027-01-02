@@ -8,6 +8,7 @@
 #include <winternl.h>
 #include <security.h>
 #include <schannel.h>
+#include <stdbool.h>
 #include <wchar.h>
 
 static SRWLOCK pipe_lock = SRWLOCK_INIT;
