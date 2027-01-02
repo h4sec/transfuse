@@ -77,10 +77,20 @@
  
  static void wl_clip_dd_selection(void *d, struct wl_data_device *dev, struct wl_data_offer *id) {
      (void)dev;
-@@ -1213,6 +1256,13 @@
+@@ -1213,6 +1256,23 @@
          resize_gpu_for_shell(s);
          if (!s->wl_exact_oversize) ui_linux_request_repaint(s);
      }
++}
++
++// The size of the window before the zoom changed. The compositor can name it once more before it sees the new one, and
++// with the new zoom that is a smaller window (Transfuse issue 127). It makes it as large as the new smallest size first.
++static struct { int32_t w, h; float scale; } unzoomed = { .scale = 1.0f };
++
++static bool is_unzoomed(const LinuxShell *s, int32_t w, int32_t h) {
++    float least_w = s->min_w_pt * unzoomed.scale, least_h = s->min_h_pt * unzoomed.scale;
++    return unzoomed.w > 0 && fabsf((float)w - fmaxf((float)unzoomed.w, least_w)) <= 1.0f
++        && fabsf((float)h - fmaxf((float)unzoomed.h, least_h)) <= 1.0f;
 +}
 +
 +static void wayland_large_ask(void *shell) {
@@ -91,7 +101,13 @@
  }
  
  static void surf_configure(void *d, struct xdg_surface *xs, uint32_t ser) {
-@@ -1226,6 +1276,7 @@
+@@ -1222,10 +1282,13 @@
+     if (s->acked_full != s->pending_full) s->fullscreen = s->acked_full = s->pending_full;
+     int32_t aw = s->pending_w > 0 ? s->pending_w : 0;
+     int32_t ah = s->pending_h > 0 ? s->pending_h : 0;
++    if (!s->pending_fixed && is_unzoomed(s, aw, ah)) aw = ah = 0; // The app keeps its size.
++    else if (aw > 0 || ah > 0) unzoomed.w = unzoomed.h = 0;
+     apply_wayland_configure(
          s, aw, ah, s->pending_fixed, s->pending_exact,
          (uint32_t)aw, (uint32_t)ah, s->pending_fixed, s->pending_fixed
      );
@@ -99,12 +115,22 @@
  }
  static const struct xdg_surface_listener surf_l = { .configure = surf_configure };
  
-@@ -1682,6 +1733,17 @@
-     if (s->xkb_map) { xkb_keymap_unref(s->xkb_map); s->xkb_map = NULL; }
-     s->configured = false;
+@@ -1233,6 +1296,11 @@
+ // resizing, or opposite-anchored layer axis) so set_ui_scale zooms in place instead of attaching
+ // a buffer larger than the configured surface. Returns true when set_size already resized the GPU.
+ UI_LINUX_INTERNAL bool sync_wayland_ui_scale(LinuxShell *s) {
++    if (s) {
++        unzoomed.w = (int32_t)lroundf((float)s->w_pt * unzoomed.scale);
++        unzoomed.h = (int32_t)lroundf((float)s->h_pt * unzoomed.scale);
++        unzoomed.scale = ui_scale_of(s);
++    }
+     if (!s || s->kind != UI_SURFACE_WAYLAND || !s->configured || !s->acked_fixed) return false;
+     uint32_t nw = s->acked_w > 0 ? wayland_points_for(s, (uint32_t)s->acked_w, true) : s->w_pt;
+     uint32_t nh = s->acked_h > 0 ? wayland_points_for(s, (uint32_t)s->acked_h, true) : s->h_pt;
+@@ -1684,6 +1752,17 @@
      s->rep_active = false;
-+}
-+
+ }
+ 
 +// GNOME draws no title bar for a window on Wayland, and neither does this file (anomalyco/blood#13425). Such a window
 +// can't be moved, resized or closed with the mouse. GNOME does draw one for a window on X11, which it runs too.
 +static bool x11_answers(void) {
@@ -114,10 +140,12 @@
 +    bool ok = !xcb_connection_has_error(c);
 +    xcb_disconnect(c);
 +    return ok;
- }
- 
++}
++
  UI_LINUX_INTERNAL bool open_wayland(LinuxShell *s) {
-@@ -1698,6 +1760,7 @@
+     uint32_t init_w = s->w_pt, init_h = s->h_pt;
+     int32_t init_rate = s->rep_rate, init_delay = s->rep_delay_ms;
+@@ -1698,6 +1777,7 @@
      if (wl_registry_add_listener(s->wl_reg, &reg_l, reg) < 0) { free(reg); goto fail; }
      if (wl_display_roundtrip(s->wl_dpy) < 0 || wl_display_roundtrip(s->wl_dpy) < 0) goto fail;
      if (!s->wl_comp || (!reg->manager && !s->xdg_base)) goto fail;
@@ -125,7 +153,7 @@
      int32_t sc = 1;
      if (s->wl_comp_ver >= 3u) {
          for (uint32_t i = 0; i < s->out_n; i++) if (s->out_scale[i] > sc) sc = s->out_scale[i];
-@@ -1937,6 +2000,7 @@
+@@ -1937,6 +2017,7 @@
      // A shown window leaves the state it is in, so a refused request can be made again. A hidden one
      // has no toplevel: showing it asks for the state kept here.
      s->fullscreen = s->xdg_top ? !s->acked_full : !s->fullscreen;
