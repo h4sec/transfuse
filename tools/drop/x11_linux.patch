@@ -1,20 +1,26 @@
 --- a/x11_linux.c
 +++ b/x11_linux.c
-@@ -185,6 +185,13 @@
- 
+@@ -186,6 +186,19 @@
  static pthread_mutex_t g_x11_clip_mu = PTHREAD_MUTEX_INITIALIZER;
  static X11ClipState    g_x11_clip[UI_MAX_WINDOWS];
-+
+ 
 +// A file that is dragged over the window, as in the XDND protocol.
 +static struct {
 +    xcb_atom_t enter, position, status, leave, drop, finished, selection, copy, list;
 +    xcb_window_t from;
 +    bool asked, ok;
 +} drag;
- 
++
++// Whether the window is maximised: both of these are in its state then.
++static struct { xcb_atom_t wide, tall; bool on; } large;
++static void x11_large_ask(void *shell);
++// In Transfuse's src/window_other.c.
++void transfuse_window_state(void *shell, void (*maximise)(void *shell), bool large, bool full);
++
  UI_LINUX_INTERNAL uint64_t x11_clipboard_read(LinuxShell *s, uint8_t *out, uint64_t cap);
  UI_LINUX_INTERNAL uint64_t x11_clipboard_write(LinuxShell *s, const uint8_t *text, size_t len);
-@@ -1436,6 +1443,17 @@
+ 
+@@ -1436,6 +1449,21 @@
      s->net_full = intern(s->xcb, "_NET_WM_STATE_FULLSCREEN");
      s->net_above = intern(s->xcb, "_NET_WM_STATE_ABOVE");
      s->net_workarea = intern(s->xcb, "_NET_WORKAREA");
@@ -29,16 +35,43 @@
 +    drag.list = intern(s->xcb, "text/uri-list");
 +    uint32_t xdnd = 5u;
 +    xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, intern(s->xcb, "XdndAware"), XCB_ATOM_ATOM, 32u, 1u, &xdnd);
++    large.wide = intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_HORZ");
++    large.tall = intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_VERT");
++    large.on = false;
++    transfuse_window_state(s, x11_large_ask, false, s->fullscreen);
      s->wm_state = intern(s->xcb, "WM_STATE");
      X11ClipState *cs = x11_clip_acquire(s);
      if (cs) {
-@@ -1535,6 +1553,53 @@
+@@ -1535,6 +1563,76 @@
      }
  }
  
 +// In Transfuse's src/window_other.c.
 +bool transfuse_window_drag(const char *list, size_t n);
 +void transfuse_window_drop(void);
++
++static void x11_large_ask(void *shell) {
++    LinuxShell *s = shell;
++    if (!s->xcb || s->dead || large.wide == XCB_ATOM_NONE || large.tall == XCB_ATOM_NONE) return;
++    x11_send_net_wm_state(s, 1u, large.wide);
++    x11_send_net_wm_state(s, 1u, large.tall);
++    xcb_flush(s->xcb);
++}
++
++static void large_look(LinuxShell *s) {
++    xcb_get_property_reply_t *r = xcb_get_property_reply(
++        s->xcb, xcb_get_property(s->xcb, 0, s->xwin, s->net_state, XCB_ATOM_ATOM, 0u, X11_NET_WM_STATE_MAX_ATOMS), NULL);
++    if (!r) return;
++    bool wide = false, tall = false;
++    const xcb_atom_t *atoms = xcb_get_property_value(r);
++    for (uint32_t i = 0u; r->format == 32u && i < r->value_len; i++) {
++        if (atoms[i] == large.wide) wide = true;
++        if (atoms[i] == large.tall) tall = true;
++    }
++    free(r);
++    large.on = wide && tall;
++    transfuse_window_state(s, x11_large_ask, large.on, s->fullscreen);
++}
 +
 +static void drag_answer(LinuxShell *s, xcb_atom_t what) {
 +    xcb_client_message_event_t cm = { .response_type = XCB_CLIENT_MESSAGE, .format = 32u, .window = drag.from, .type = what };
@@ -86,7 +119,7 @@
  UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
      X11ClipState *cs = x11_clip_find(s);
      xcb_generic_event_t *ev;
-@@ -1549,6 +1614,7 @@
+@@ -1549,6 +1647,7 @@
                  && cm->type == s->wm_protocols && cm->data.data32[0] == s->wm_delete) {
                  ui_linux_push(s, (HostEvent){ .kind = EV_QUIT, .t_ns = mono_ns() });
              }
@@ -94,7 +127,7 @@
          } else if (type == XCB_CONFIGURE_NOTIFY) {
              const xcb_configure_notify_event_t *cn = (const xcb_configure_notify_event_t *)ev;
              if (cn->window == s->xwin && cn->width > 0u && cn->height > 0u) {
-@@ -1658,6 +1724,7 @@
+@@ -1658,6 +1757,7 @@
              x11_clip_handle_request(s, cs, (const xcb_selection_request_event_t *)ev);
          } else if (type == XCB_SELECTION_NOTIFY) {
              const xcb_selection_notify_event_t *sn = (const xcb_selection_notify_event_t *)ev;
@@ -102,3 +135,27 @@
              if (cs && cs->reading && sn->selection == cs->atom_clipboard && sn->requestor == s->xwin && sn->target == cs->read_target) {
                  if (sn->property == XCB_ATOM_NONE) {
                      cs->read_done = true;
+@@ -1694,6 +1794,7 @@
+                 } else if (pn->state == XCB_PROPERTY_NEW_VALUE) {
+                     x11_sync_net_wm_state(s);
+                 }
++                large_look(s);
+             }
+         } else if (type == XCB_EXPOSE) {
+             const xcb_expose_event_t *ex = (const xcb_expose_event_t *)ev;
+@@ -1706,6 +1807,7 @@
+                     && (s->x11_mapped || x11_seq_at_least(ev->full_sequence, s->x11_map_seq))) {
+                     s->x11_mapped = true;
+                     x11_sync_net_wm_state(s);
++                    large_look(s);
+                 }
+             }
+         } else if (s->x11_xkb_ev != 0u && type == s->x11_xkb_ev && !s->no_key) {
+@@ -2106,6 +2208,7 @@
+     bool can_send = x11_can_sync_wm_state(s)
+         && s->net_state != XCB_ATOM_NONE && s->net_full != XCB_ATOM_NONE;
+     s->fullscreen = (s->x11_mapped && can_send) ? !s->x11_acked_full : !s->fullscreen;
++    transfuse_window_state(s, x11_large_ask, large.on, s->fullscreen);
+     if (can_send) {
+         x11_send_net_wm_state(s, s->fullscreen ? 1u : 0u, s->net_full);
+         xcb_flush(s->xcb);

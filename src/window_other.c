@@ -4,7 +4,6 @@
 
 void transfuse_window_zoom(void) {}
 void transfuse_window_start(void) {}
-bool transfuse_window_size(float *w, float *h) { return true; }
 void transfuse_window_keys(unsigned ch, bool shift) {}
 bool transfuse_window_pick(int kind, const unsigned char *title, size_t title_n, const unsigned char *name, size_t name_n) { return false; }
 int transfuse_window_picked(unsigned char *out, size_t n) { return 0; }
@@ -57,6 +56,28 @@ static BOOL CALLBACK own_window(HWND w, LPARAM found) {
     if (!IsWindowVisible(w) || ((GetWindowLongW(w, GWL_STYLE) & WS_CAPTION) != WS_CAPTION && !full_screen(w))) return TRUE;
     *(HWND *)found = w;
     return FALSE;
+}
+
+static HWND main_window(void) {
+    HWND w = NULL;
+    EnumThreadWindows(GetCurrentThreadId(), own_window, (LPARAM)&w);
+    return w;
+}
+
+bool transfuse_window_size(float *w, float *h) {
+    HWND now = main_window();
+    return now && !IsIconic(now) && !full_screen(now);
+}
+
+bool transfuse_window_maximised(void) {
+    HWND w = main_window();
+    return w && IsZoomed(w);
+}
+
+void transfuse_window_maximise(void) {
+    HWND w = main_window();
+    // A shortcut can open the app minimised.
+    if (w && !IsIconic(w)) ShowWindow(w, SW_MAXIMIZE);
 }
 
 // The window that must stay as it is, and where it was.
@@ -385,6 +406,20 @@ int transfuse_window_path(unsigned char *out, size_t n) {
 }
 // See Picker.ask_theme in src/pick.blood.
 bool transfuse_window_light(void) { return false; }
+
+// Blood's window calls this when it changes, after the changes in tools/drop.
+static void *shell;
+static void (*maximiser)(void *shell);
+static bool large, full;
+void transfuse_window_state(void *is, void (*maximise)(void *shell), bool is_large, bool is_full) {
+    shell = is;
+    maximiser = maximise;
+    large = is_large;
+    full = is_full;
+}
+bool transfuse_window_size(float *w, float *h) { return !full; }
+bool transfuse_window_maximised(void) { return large; }
+void transfuse_window_maximise(void) { if (maximiser) maximiser(shell); }
 
 // Dragging a file onto the window. Blood's window calls the next two, after the changes in tools/drop.
 #include <stdio.h>

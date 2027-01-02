@@ -38,9 +38,8 @@ pick() { click 187 56; accept "$@"; }
 hotkey() { defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$1" "<dict><key>enabled</key><$2/><key>value</key><dict><key>type</key><string>standard</string><key>parameters</key><array><integer>32</integer><integer>49</integer><integer>1048576</integer></array></dict></dict>"; }
 hotkey 64 false; hotkey 61 true
 /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u; sleep 2
-open -n --env HOME="$home" "$app"
-sleep 6
-pid=$(pgrep -f "$app/Contents/MacOS/transfuse") || fail 'opening'
+start() { open -n --env HOME="$home" "$app"; sleep "$1"; pid=$(pgrep -f "$app/Contents/MacOS/transfuse") || fail 'opening'; }
+start 6
 trap 'kill $pid 2>/dev/null || true' EXIT
 read -r left top width height <<< "$(hand window "$pid")" || fail 'finding the window'
 echo "window at $left,$top size $width,$height"
@@ -111,4 +110,17 @@ click 720 66; key $END; paste '?changed=1'
 key $Q cmd; sleep 2
 if kill -0 "$pid" 2>/dev/null; then fail 'closing'; fi
 grep -rq 'changed=1' "$box" || fail 'saving on close'
+
+# A window that is zoomed opens that way again, and goes back to the size it had.
+place() { hand window "$pid" || fail 'finding the window again'; }
+quit() { key $Q cmd; sleep 2; if kill -0 "$pid" 2>/dev/null; then fail "closing $1"; fi; }
+double() { read -r left top width height <<< "$(place)"; hand double $((left + 150)) $((top + 16)); sleep 2; }
+# The first size fills a small screen, and that already counts as zoomed.
+echo '232 420 900 560' > "$box/.layout"
+start 4; first=$(place); double; zoomed=$(place); shot zoomed; quit 'a zoomed window'
+start 4; again=$(place); shot zoomed-again; double; back=$(place); quit 'after a zoomed window'
+echo "Window: $first, zoomed $zoomed, opened again $again, then $back. Kept: $(cat "$box/.layout")"
+# The Dock can change its size while the app starts, so the height can differ a little.
+near() { [ "${1% *}" = "${2% *}" ] && [ $((${1##* } - ${2##* })) -ge -12 ] && [ $((${1##* } - ${2##* })) -le 12 ]; }
+! near "$first" "$zoomed" && near "$zoomed" "$again" && [ "$first" = "$back" ] || fail 'opening a zoomed window again'
 echo "RESULT everything worked"

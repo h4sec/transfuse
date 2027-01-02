@@ -1,4 +1,4 @@
-/// What Blood's ui package doesn't do for a Mac window. Only `fit`, `hold`, `inside`, `light` and `console` do something on Windows, and nothing does on Linux. `dragging` and `dropped` work on all three.
+/// What Blood's ui package doesn't do for a Mac window. Only `fit`, `hold`, `inside`, `light` and `console` do something on Windows, and nothing does on Linux. `size`, `maximised`, `maximise`, `dragging` and `dropped` work on all three.
 namespace transfuse.app
 
 extern service MacWindow {
@@ -11,8 +11,12 @@ extern service MacWindow {
     /// Call this after the zoom changed the size of the window, on Windows. It puts a window from `hold` back as it was, brings all of another one onto the screen, and lays it out again.
     fn inside() = "transfuse_window_inside"
     /// The size to open the window with next time. A Mac doesn't count the zoom in it, the others do, so they keep what is given.
-    /// Says whether it is worth keeping: a full screen isn't.
+    /// Says whether it is worth keeping: a full screen isn't, and neither is a minimised window on Windows.
     fn size(mut w: f32, mut h: f32) -> bool = "transfuse_window_size"
+    /// Whether the window is maximised. A Mac calls that zoomed.
+    fn maximised() -> bool = "transfuse_window_maximised"
+    /// Maximises the window. The system remembers the size it had, for when it goes back.
+    fn maximise() = "transfuse_window_maximise"
     /// Adds Settings to the menu bar, and starts to look for double-clicks.
     fn start() = "transfuse_window_start"
     /// Whether there was a double-click since the last time, where, and how wide the window is.
