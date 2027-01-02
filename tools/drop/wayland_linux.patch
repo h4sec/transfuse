@@ -83,7 +83,7 @@
      }
 +}
 +
-+static void large_ask(void *shell) {
++static void wayland_large_ask(void *shell) {
 +    LinuxShell *s = shell;
 +    if (!s->xdg_top || s->dead) return;
 +    xdg_toplevel_set_maximized(s->xdg_top);
@@ -95,7 +95,7 @@
          s, aw, ah, s->pending_fixed, s->pending_exact,
          (uint32_t)aw, (uint32_t)ah, s->pending_fixed, s->pending_fixed
      );
-+    transfuse_window_state(s, large_ask, s->pending_exact, s->fullscreen);
++    transfuse_window_state(s, wayland_large_ask, s->pending_exact, s->fullscreen);
  }
  static const struct xdg_surface_listener surf_l = { .configure = surf_configure };
  
@@ -129,7 +129,7 @@
      // A shown window leaves the state it is in, so a refused request can be made again. A hidden one
      // has no toplevel: showing it asks for the state kept here.
      s->fullscreen = s->xdg_top ? !s->acked_full : !s->fullscreen;
-+    transfuse_window_state(s, large_ask, s->acked_exact, s->fullscreen);
++    transfuse_window_state(s, wayland_large_ask, s->acked_exact, s->fullscreen);
      if (!s->xdg_top) return 1;
      if (s->fullscreen) xdg_toplevel_set_fullscreen(s->xdg_top, NULL);
      else xdg_toplevel_unset_fullscreen(s->xdg_top);

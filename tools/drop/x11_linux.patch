@@ -13,7 +13,7 @@
 +
 +// Whether the window is maximised: both of these are in its state then.
 +static struct { xcb_atom_t wide, tall; bool on; } large;
-+static void large_ask(void *shell);
++static void x11_large_ask(void *shell);
 +// In Transfuse's src/window_other.c.
 +void transfuse_window_state(void *shell, void (*maximise)(void *shell), bool large, bool full);
 +
@@ -38,7 +38,7 @@
 +    large.wide = intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_HORZ");
 +    large.tall = intern(s->xcb, "_NET_WM_STATE_MAXIMIZED_VERT");
 +    large.on = false;
-+    transfuse_window_state(s, large_ask, false, s->fullscreen);
++    transfuse_window_state(s, x11_large_ask, false, s->fullscreen);
      s->wm_state = intern(s->xcb, "WM_STATE");
      X11ClipState *cs = x11_clip_acquire(s);
      if (cs) {
@@ -50,7 +50,7 @@
 +bool transfuse_window_drag(const char *list, size_t n);
 +void transfuse_window_drop(void);
 +
-+static void large_ask(void *shell) {
++static void x11_large_ask(void *shell) {
 +    LinuxShell *s = shell;
 +    if (!s->xcb || s->dead || large.wide == XCB_ATOM_NONE || large.tall == XCB_ATOM_NONE) return;
 +    x11_send_net_wm_state(s, 1u, large.wide);
@@ -70,7 +70,7 @@
 +    }
 +    free(r);
 +    large.on = wide && tall;
-+    transfuse_window_state(s, large_ask, large.on, s->fullscreen);
++    transfuse_window_state(s, x11_large_ask, large.on, s->fullscreen);
 +}
 +
 +static void drag_answer(LinuxShell *s, xcb_atom_t what) {
@@ -155,7 +155,7 @@
      bool can_send = x11_can_sync_wm_state(s)
          && s->net_state != XCB_ATOM_NONE && s->net_full != XCB_ATOM_NONE;
      s->fullscreen = (s->x11_mapped && can_send) ? !s->x11_acked_full : !s->fullscreen;
-+    transfuse_window_state(s, large_ask, large.on, s->fullscreen);
++    transfuse_window_state(s, x11_large_ask, large.on, s->fullscreen);
      if (can_send) {
          x11_send_net_wm_state(s, s->fullscreen ? 1u : 0u, s->net_full);
          xcb_flush(s->xcb);
